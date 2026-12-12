@@ -2425,7 +2425,7 @@ async function downloadBackup() {
   try {
     showToast("Đang tạo backup...");
     const { collection:col, getDocs } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
-    const names = ["shipments","customers","lc","forwarders"];
+    const names = ["shipments","customers","lc","forwarders","declarations","payments","settings","users"];
     const data = { _exportedAt: new Date().toISOString() };
     for (const n of names) {
       const snap = await getDocs(col(db, n));
@@ -2454,8 +2454,11 @@ const _btnStats = document.getElementById("btn-stats");
 if (_btnStats) _btnStats.addEventListener("click", () => openStats());
 
 // ====== KHÔI PHỤC TỪ FILE BACKUP (chỉ admin) ======
-const RESTORE_COLS = ["shipments", "customers", "lc", "forwarders"];
-const RESTORE_LABEL = { shipments:"Lô hàng", customers:"Khách hàng", lc:"LC", forwarders:"Forwarder" };
+const RESTORE_COLS = ["shipments", "customers", "lc", "forwarders", "declarations", "payments", "settings", "users"];
+const RESTORE_LABEL = { shipments:"Lô hàng", customers:"Khách hàng", lc:"LC", forwarders:"Forwarder",
+  declarations:"Định mức", payments:"Thanh toán", settings:"Cài đặt", users:"Tài khoản" };
+// Mặc định KHÔNG tick khi khôi phục (dễ ghi đè nhầm quyền / cài đặt)
+const RESTORE_DEFAULT_OFF = ["settings", "users"];
 let _restoreData = null;
 
 window.openRestore = function() {
@@ -2510,8 +2513,12 @@ async function handleRestoreFile(e) {
       const arr = Array.isArray(data[c]) ? data[c] : [];
       const add = arr.filter(x => x.id && !cur[c].has(x.id)).length;
       const over = arr.filter(x => x.id && cur[c].has(x.id)).length;
+      const has = arr.length > 0;
+      const checked = has && !RESTORE_DEFAULT_OFF.includes(c);
       return `<tr>
-        <td>${RESTORE_LABEL[c]}</td>
+        <td><label style="display:flex;gap:6px;align-items:center;cursor:${has?"pointer":"default"}">
+          <input type="checkbox" class="rst-col" value="${c}" ${checked?"checked":""} ${has?"":"disabled"}>
+          ${RESTORE_LABEL[c]}</label></td>
         <td style="text-align:right">${cur[c].size}</td>
         <td style="text-align:right">${arr.length}</td>
         <td style="text-align:right;color:var(--green-text)"><b>+${add}</b></td>
@@ -2530,6 +2537,9 @@ async function handleRestoreFile(e) {
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>
+      <div style="font-size:12px;color:var(--text-muted);margin:-8px 0 14px">
+        Tick nhóm muốn khôi phục. <b>Cài đặt</b> và <b>Tài khoản</b> mặc định không tick. Tài khoản chỉ khôi phục vai trò/nickname, không khôi phục email/mật khẩu đăng nhập.
+      </div>
       <div class="form-group">
         <label class="form-label">Cách khôi phục</label>
         <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;cursor:pointer;margin-bottom:8px">
@@ -2559,6 +2569,8 @@ window.doRestore = async function() {
   if (!_restoreData) return;
   if (!isAdmin()) { showToast("Chỉ Admin mới được khôi phục dữ liệu."); return; }
   const mode = document.querySelector('input[name="rst-mode"]:checked')?.value || "add";
+  const cols = [...document.querySelectorAll('.rst-col:checked')].map(x => x.value);
+  if (!cols.length) { showToast("Chưa chọn nhóm nào để khôi phục."); return; }
 
   // Xác nhận 2 lớp
   if (!confirm(mode === "overwrite"
@@ -2572,7 +2584,7 @@ window.doRestore = async function() {
   try {
     showToast("Đang khôi phục, đừng đóng trình duyệt...");
     let added = 0, over = 0;
-    for (const c of RESTORE_COLS) {
+    for (const c of cols) {
       const arr = Array.isArray(_restoreData[c]) ? _restoreData[c] : [];
       if (!arr.length) continue;
       const snap = await getDocs(collection(db, c));

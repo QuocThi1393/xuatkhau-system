@@ -23,7 +23,7 @@
 <body>
 <div class="box">
   <h1>📦 Backup dữ liệu</h1>
-  <p>Bấm nút bên dưới để tải về một file <b>.json</b> chứa toàn bộ dữ liệu (lô hàng, khách hàng, LC, forwarder). Trang này chỉ <b>đọc</b> dữ liệu, không sửa/xóa gì.</p>
+  <p>Bấm nút bên dưới để tải về một file <b>.json</b> chứa toàn bộ dữ liệu (lô hàng, khách hàng, LC, forwarder, định mức, thanh toán, cài đặt, tài khoản). Trang này chỉ <b>đọc</b> dữ liệu, không sửa/xóa gì.</p>
   <p style="font-size:12px;color:#888">Lưu ý: phải mở trang này ngay trên web của bạn (cùng địa chỉ <code>QuocThi1393.github.io/xuatkhau-system/</code>). Nếu hệ thống đã bật bảo mật, hãy đăng nhập ở trang chủ trước trong cùng trình duyệt.</p>
   <button id="btn">⬇️ Tải backup về máy</button>
   <div id="log">Sẵn sàng.</div>
@@ -33,7 +33,7 @@
 import { db } from "./js/firebase-config.js";
 import { collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
-const COLLECTIONS = ["shipments", "customers", "lc", "forwarders"];
+const COLLECTIONS = ["shipments", "customers", "lc", "forwarders", "declarations", "payments", "settings", "users"];
 const logEl = document.getElementById("log");
 const btn = document.getElementById("btn");
 
@@ -48,7 +48,7 @@ btn.addEventListener("click", async () => {
   btn.disabled = true;
   logEl.innerHTML = "";
   log("Đang tải dữ liệu...");
-  const backup = {};
+  const backup = { _exportedAt: new Date().toISOString() };
   let total = 0;
   try {
     for (const name of COLLECTIONS) {

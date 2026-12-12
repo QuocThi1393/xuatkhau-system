@@ -1,111 +1,89 @@
-# Hướng dẫn Deploy Website Xuất Khẩu System
+# Hệ thống Xuất Khẩu — TOSGAMEX
 
-## Cấu trúc file
+Web quản lý lô hàng xuất khẩu của bộ phận XNK: lịch xuất hàng, đơn hàng, checklist chứng từ, LC, định mức, thanh toán và in chứng từ.
 
-```
-xuatkhau-system/
-├── index.html          ← Trang chủ (danh sách lô hàng)
-├── customers.html      ← Quản lý khách hàng
-├── firestore.rules     ← Rules bảo mật Firebase
-├── css/
-│   └── style.css
-└── js/
-    ├── firebase-config.js
-    ├── auth.js
-    └── utils.js
-```
+- **Địa chỉ web:** https://quocthi1393.github.io/xuatkhau-system/
+- **Phiên bản hiện tại:** 3.1.1 (ghi ở góc dưới trang chủ)
+- **Chạy trên:** GitHub Pages (nhánh `main`) + Firebase project `dulieuxuatkhau` (Firestore + Đăng nhập email/mật khẩu)
 
 ---
 
-## BƯỚC 1 — Bật Firestore Database
+## Các trang
 
-1. Vào https://console.firebase.google.com
-2. Chọn project **DULIEUXUATKHAU**
-3. Menu trái → **Firestore Database** → **Create database**
-4. Chọn **Start in test mode** → Next
-5. Chọn region **asia-southeast1 (Singapore)** → Enable
+| Trang | File | Nội dung |
+|---|---|---|
+| Trang chủ | `index.html` + `js/main.js` | Lịch xuất hàng, thẻ lô hàng, checklist 10 bước, import đơn từ Excel, sửa đơn kiểu Excel, email booking, gán LC, shipping mark, thống kê, báo cáo Excel, backup/khôi phục |
+| Chứng từ | `js/exports.js` | Menu "Chứng từ" trên thẻ lô: SI/Draft B/L, Draft CO, Packing list, VGM, Commercial Invoice, Debit Note |
+| Khách hàng | `customers.html` | Consignee, C/O form, mẫu SI... |
+| Forwarder | `forwarders.html` | Danh sách forwarder |
+| LC | `lc.html` | LC, tu chỉnh (amendment), invoice thủ công |
+| Định mức | `dinhmuc.html` | Tạo định mức / mã khai báo hải quan |
+| Thanh toán | `thanhtoan.html` | Thanh toán chi phí, Thanh lý + Nâng hạ, Phí CO |
+| Tài khoản | `users.html` | Admin tạo tài khoản và gán vai trò |
+| Bản điện thoại | `mobile.html` + `js/mobile.js` | Trang chủ tự chuyển sang khi màn hình nhỏ |
+| Backup dự phòng | `backup.html` | Tải backup khi trang chủ bị lỗi (mở trực tiếp `.../backup.html`) |
 
----
-
-## BƯỚC 2 — Cài Security Rules
-
-1. Trong Firestore → tab **Rules**
-2. Xóa nội dung cũ, paste nội dung file `firestore.rules` vào
-3. Bấm **Publish**
-
----
-
-## BƯỚC 3 — Upload code lên GitHub
-
-### Cách đơn giản nhất (không cần Git):
-
-1. Vào repo: https://github.com/QuocThi1393/xuatkhau-system
-2. Bấm **Add file** → **Upload files**
-3. Kéo thả **toàn bộ các file và thư mục** vào
-4. Kéo thứ tự: index.html, customers.html, firestore.rules, folder css/, folder js/
-5. Commit message: `Initial upload`
-6. Bấm **Commit changes**
-
-> **Lưu ý:** GitHub không cho upload folder trống.
-> Phải upload từng file theo đúng đường dẫn.
-
-### Cách upload đúng folder:
-
-Với folder `css/` và `js/`, GitHub sẽ tự tạo folder khi bạn upload file bên trong.
-Ví dụ: upload file `style.css` → GitHub hỏi đường dẫn → nhập `css/style.css`
+File dùng chung: `js/topbar.js` (thanh trên + menu trái), `js/utils.js` (hàm chung, các bước checklist), `js/auth.js` (đăng nhập + phân quyền), `js/firebase-config.js`, `css/style.css`. Ảnh: icon `*.png`, `sidebar-map.jpg`, `debit-stamp.png` (ảnh gốc con dấu). `manifest.json` cho phép cài web như ứng dụng (PWA).
 
 ---
 
-## BƯỚC 4 — Kiểm tra website
+## Đăng nhập và vai trò
 
-Sau khi upload xong ~2-3 phút, truy cập:
-```
-https://QuocThi1393.github.io/xuatkhau-system/
-```
+Đăng nhập bằng email/mật khẩu (Firebase Authentication). Admin gốc là email chủ, khai báo ở `ADMIN_EMAIL` trong `js/auth.js`, luôn có toàn quyền. Các tài khoản khác do Admin tạo ở trang **Tài khoản**.
 
----
-
-## Mật khẩu Admin
-
-Mật khẩu mặc định: **xuatkhau2024**
-
-Để đổi mật khẩu: mở file `js/auth.js`, sửa dòng:
-```js
-const ADMIN_PASSWORD = "xuatkhau2024";
-```
+| Vai trò | Quyền |
+|---|---|
+| Admin | Toàn quyền, quản lý tài khoản, backup/khôi phục |
+| Sửa giá | Xem + sửa đơn giá |
+| Sửa Dimension | Xem + sửa dimension, trọng lượng thùng |
+| Tạo định mức | Xem + dùng trang Định mức |
+| Thanh toán | Xem + dùng trang Thanh toán |
+| Chỉ xem | Chỉ xem |
+| Khách | Chỉ xem, không xuất báo cáo |
 
 ---
 
-## Tính năng hiện tại
+## Dữ liệu (Firestore)
 
-### Trang chủ (index.html)
-- [x] Danh sách lô hàng dạng card
-- [x] Sắp xếp theo ngày đóng hàng → tiến độ
-- [x] Checklist 11 bước, click để tick/untick
-- [x] Bước 10 (CO) có thể bỏ qua (tick 2 lần)
-- [x] Xổ xuống xem chi tiết đơn hàng
-- [x] Thêm/sửa/xóa đơn hàng (Admin)
-- [x] Thêm/sửa/xóa lô hàng (Admin)
-- [x] Generate email booking tự động
-- [x] Filter theo trạng thái
-- [x] Real-time (tự cập nhật khi có thay đổi)
+| Collection | Nội dung |
+|---|---|
+| `shipments` | Lô hàng: ngày đóng hàng, ETD/ETA, cảng, container, booking, invoice, tờ khai, LC, checklist, danh sách đơn (`orders`) |
+| `customers` | Khách hàng |
+| `forwarders` | Forwarder |
+| `lc` | LC |
+| `declarations` | Định mức (mỗi lô một bản, ID = ID lô hàng) |
+| `payments` | Thanh toán |
+| `settings` | Cài đặt: `payment` (thanh toán), `debitNote` (người ký, ảnh con dấu) |
+| `users` | Vai trò và nickname của từng tài khoản |
 
-### Trang khách hàng (customers.html)
-- [x] Danh sách khách hàng
-- [x] Thêm/sửa/xóa (Admin)
-- [x] Lưu: tên, liên hệ, email, consignee, description, C/O form, note
+Lưu ý: checklist bước cuối có id `11` (hiển thị là bước 10). Không đổi id các bước, dữ liệu cũ đang dùng.
 
-### Tính năng sắp thêm
-- [ ] Import Excel
-- [ ] Phân quyền theo bộ phận
-- [ ] Lịch sử thay đổi
+Lưu ý: file `firestore.rules` trong repo là bản cũ, không phải rules đang áp dụng thật trên Firebase. Rules thật xem và sửa ở Firebase Console → Firestore Database → Rules.
 
 ---
 
-## Sử dụng hàng ngày
+## Backup và khôi phục
 
-1. Mở website → Đăng nhập Admin (góc trên phải)
-2. Bấm **+ Thêm lô hàng** → điền thông tin cơ bản
-3. Bấm vào card → xổ xuống → **+ Thêm đơn** để nhập từng đơn hàng
-4. Tick từng ô checklist khi hoàn thành bước đó
-5. Bấm **Generate email** để tạo email booking tự động
+**Backup:** đăng nhập Admin → menu → **Backup dữ liệu**. Web tải về file `backup-xuatkhau-YYYY-MM-DD.json` gồm toàn bộ 8 nhóm dữ liệu ở trên. Web nhắc backup mỗi thứ 6. Nếu trang chủ lỗi, mở `backup.html` để tải backup.
+
+**Khôi phục:** menu → **Khôi phục từ backup** → chọn file `.json`. Web cho xem số lượng từng nhóm trước khi chạy.
+- Tick chọn nhóm muốn khôi phục. **Cài đặt** và **Tài khoản** mặc định không tick.
+- **Chỉ thêm mục còn thiếu** (an toàn): không đụng tới dữ liệu đang có.
+- **Ghi đè**: thay mục trùng ID bằng bản trong file, phải gõ `GHI DE` để xác nhận.
+- Tài khoản chỉ khôi phục vai trò/nickname. Email và mật khẩu đăng nhập nằm ở Firebase Authentication, không có trong file backup.
+- File backup cũ (chỉ có lô hàng, khách hàng, LC, forwarder) vẫn khôi phục được.
+
+**Backup code:** trước mỗi lần sửa, bản đang chạy được đánh tag `backup-<phiên bản>` trên GitHub (ví dụ `backup-3.1.0`), giữ 3 tag gần nhất. Muốn lấy lại bản cũ: GitHub → Tags → chọn tag → tải về.
+
+---
+
+## Cập nhật web
+
+Web không cần build. Sửa file rồi đưa lên nhánh `main`:
+
+1. Vào https://github.com/QuocThi1393/xuatkhau-system
+2. **Add file → Upload files**, kéo thả file đã sửa (file trong thư mục `js/` hoặc `css/` thì vào thư mục đó trước rồi upload)
+3. Bấm **Commit changes**
+4. Chờ 1–3 phút, mở web và bấm Ctrl+F5 để tải bản mới
+
+Thư viện dùng qua CDN (không cần cài): Firebase 10.12, Handsontable 13.1, SheetJS 0.18.5, ExcelJS 4.4, Tabler Icons.

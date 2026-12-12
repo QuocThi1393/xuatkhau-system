@@ -1,7 +1,7 @@
 // ====== XUẤT CHỨNG TỪ (SI + CO) — tách từ main.js ======
 import { db } from "./firebase-config.js";
 import { isGuest, isAdmin } from "./auth.js";
-import { showToast, fullPort, openModal, closeModal, pdfFileName, siCustomerName, normName, findCustomerByName, saveGuard, loadLcCustomers, isLcCustomerName } from "./utils.js";
+import { showToast, fullPort, openModal, closeModal, pdfFileName, siCustomerName, normName, findCustomerByName, saveGuard, loadLcCustomers, isLcCustomerName, uiConfirm, uiDialog } from "./utils.js";
 import { doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 // Truy cập danh sách lô hàng do main.js quản lý
@@ -134,7 +134,7 @@ window.saveSI = async function(shipId) {
   const s = shipments().find(x=>x.id===shipId);
   if (!s) return;
   if (!(s.shipMark||"").trim()) {
-    if (!confirm("Bạn chưa nhập Shipping Mark. Có muốn tiếp tục xuất SI?")) return;
+    if (!await uiConfirm("Bạn chưa nhập Shipping Mark. Có muốn tiếp tục xuất SI?", { title: "Chưa có Shipping Mark", okText: "Vẫn xuất SI" })) return;
   }
   const fwdSel = document.getElementById("si-forwarder");
   const si = {
@@ -1029,8 +1029,17 @@ window.openPackingList = async function(shipId) {
   const isLcCust = isLcCustomerName(await loadLcCustomers(db), U);
   let term = "T/T";
   if (isLcCust) {
-    const useLC = confirm(`Khách hàng "${firstCust}" có L/C.\n\nLô này thanh toán bằng L/C?\n\n• OK = L/C\n• Cancel = T/T`);
-    term = useLC ? "L/C" : "T/T";
+    if (/mobile\.html$/i.test(location.pathname)) {
+      const useLC = confirm(`Khách hàng "${firstCust}" có L/C.\n\nLô này thanh toán bằng L/C?\n\n• OK = L/C\n• Cancel = T/T`);
+      term = useLC ? "L/C" : "T/T";
+    } else {
+      // 3.3a: hai nút ghi đúng tên; Esc = hủy xuất
+      const pick = await uiDialog({ title: "Lô này thanh toán bằng gì?", message: `Khách hàng "${firstCust}" có L/C.`,
+        icon: "credit-card", tone: "blue",
+        buttons: [{ label: "T/T", value: "T/T" }, { label: "L/C", value: "L/C", cls: "btn-primary" }] });
+      if (!pick) return;
+      term = pick;
+    }
   }
 
   // Người ký: dùng chung Admin ▸ Thông tin chức vụ và con dấu (settings/debitNote) — 3.1.2

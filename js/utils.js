@@ -140,8 +140,112 @@ export function progColor(pct) {
   return "#378ADD";
 }
 
+// ====== 3.3a: HỘP THOẠI TRONG WEB (thay confirm / alert / prompt của trình duyệt) ======
+// Bản điện thoại (mobile.html) vẫn dùng hộp thoại cũ của trình duyệt.
+const _isMobilePage = () => /mobile\.html$/i.test(location.pathname);
+const _escHtml = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+// opts: { title, message, html, icon, tone: red|amber|blue|green, buttons:[{label,value,cls,icon}], focus (index),
+//         input: { value, placeholder, match } }  → Promise trả về value của nút bấm (hoặc null nếu Esc/đóng)
+export function uiDialog(opts = {}) {
+  return new Promise(resolve => {
+    const prevFocus = document.activeElement;
+    const wrap = document.createElement("div");
+    wrap.className = "ui-dlg-backdrop";
+    const tone = opts.tone || "amber";
+    const btns = opts.buttons || [{ label: "OK", value: true, cls: "btn-primary" }];
+    const inp = opts.input;
+    wrap.innerHTML = `
+      <div class="ui-dlg" role="alertdialog" aria-modal="true">
+        <div class="ui-dlg-hd">
+          <div class="ui-dlg-ic ${tone}"><i class="ti ti-${opts.icon || "alert-triangle"}"></i></div>
+          <div class="ui-dlg-body">
+            ${opts.title ? `<div class="ui-dlg-title">${_escHtml(opts.title)}</div>` : ""}
+            <div class="ui-dlg-msg">${opts.html != null ? opts.html : _escHtml(opts.message || "").replace(/\n/g, "<br>")}</div>
+            ${inp ? `<input class="form-input ui-dlg-input" value="${_escHtml(inp.value || "")}" placeholder="${_escHtml(inp.placeholder || "")}">` : ""}
+          </div>
+        </div>
+        <div class="ui-dlg-ft">${btns.map((b, i) =>
+          `<button type="button" class="btn ${b.cls || ""}" data-i="${i}">${b.icon ? `<i class="ti ti-${b.icon}"></i> ` : ""}${_escHtml(b.label)}</button>`).join("")}</div>
+      </div>`;
+    document.body.appendChild(wrap);
+    const input = wrap.querySelector(".ui-dlg-input");
+    const btnEls = [...wrap.querySelectorAll(".ui-dlg-ft .btn")];
+    // Nút cần gõ đúng chữ mới bấm được (vd: GHI DE)
+    const gated = btns.map((b, i) => b.needMatch ? btnEls[i] : null).filter(Boolean);
+    const checkMatch = () => {
+      if (!inp || !inp.match) return;
+      const ok = (input.value || "").trim().toUpperCase() === inp.match.toUpperCase();
+      gated.forEach(b => b.disabled = !ok);
+    };
+    const done = (val) => {
+      document.removeEventListener("keydown", onKey, true);
+      wrap.remove();
+      try { prevFocus && prevFocus.focus && prevFocus.focus(); } catch (e) {}
+      resolve(val);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(null); }
+      else if (e.key === "Enter" && input && document.activeElement === input) {
+        e.preventDefault(); e.stopPropagation();
+        const main = btnEls.findIndex(b => b.classList.contains("btn-primary") || b.classList.contains("btn-red"));
+        const b = btnEls[main >= 0 ? main : btnEls.length - 1];
+        if (b && !b.disabled) b.click();
+      }
+      else if (e.key === "Tab") {           // giữ Tab trong hộp thoại
+        const f = [input, ...btnEls].filter(x => x && !x.disabled);
+        const i = f.indexOf(document.activeElement);
+        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+        else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    btnEls.forEach((b, i) => b.addEventListener("click", () => {
+      done(inp ? (btns[i].value === null ? null : { value: btns[i].value, text: input.value }) : btns[i].value);
+    }));
+    if (input) { input.addEventListener("input", checkMatch); checkMatch(); }
+    setTimeout(() => {
+      if (input) { input.focus(); input.select(); }
+      else (btnEls[opts.focus ?? (btnEls.length - 1)] || btnEls[0])?.focus();
+    }, 0);
+  });
+}
+// Hỏi Có/Không → true/false. danger: nút đỏ, Hủy được chọn sẵn.
+export async function uiConfirm(message, o = {}) {
+  if (_isMobilePage()) return confirm(message);
+  const v = await uiDialog({
+    title: o.title, message, html: o.html, icon: o.icon || (o.danger ? "trash" : "alert-triangle"),
+    tone: o.tone || (o.danger ? "red" : "amber"),
+    buttons: [{ label: o.cancelText || "Hủy", value: false }, { label: o.okText || "Đồng ý", value: true, cls: o.danger ? "btn-red" : "btn-primary", icon: o.okIcon }],
+    focus: o.danger ? 0 : 1,
+  });
+  return v === true;
+}
+export async function uiAlert(message, o = {}) {
+  if (_isMobilePage()) { alert(message); return; }
+  await uiDialog({ title: o.title, message, html: o.html, icon: o.icon || "alert-circle", tone: o.tone || "red",
+    buttons: [{ label: o.okText || "Đã hiểu", value: true, cls: "btn-primary" }] });
+}
+// Nhập chữ → chuỗi (hoặc null nếu hủy). match: chỉ bấm được khi gõ đúng chữ này.
+export async function uiPrompt(message, o = {}) {
+  if (_isMobilePage()) return prompt(message, o.value || "");
+  const r = await uiDialog({ title: o.title, message, html: o.html, icon: o.icon || "pencil", tone: o.tone || "blue",
+    input: { value: o.value || "", placeholder: o.placeholder || "", match: o.match },
+    buttons: [{ label: "Hủy", value: null }, { label: o.okText || "Đồng ý", value: true, cls: o.danger ? "btn-red" : "btn-primary", needMatch: !!o.match }] });
+  return r ? r.text : null;
+}
+
 export function openModal(id) {
-  document.getElementById(id)?.classList.add("open");
+  const el = document.getElementById(id);
+  el?.classList.add("open");
+  // 3.3b (chỉ trang chính bật __kbdModals): reset cờ "đã sửa", con trỏ vào ô nhập đầu tiên
+  if (el && window.__kbdModals) {
+    delete el.dataset.dirty;
+    if (!el.querySelector(".handsontable")) setTimeout(() => {
+      const f = [...el.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled]):not([readonly])")]
+        .find(x => x.offsetParent !== null);
+      if (f && !el.contains(document.activeElement)) f.focus();
+    }, 30);
+  }
 }
 export function closeModal(id) {
   document.getElementById(id)?.classList.remove("open");

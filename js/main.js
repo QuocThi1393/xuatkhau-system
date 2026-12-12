@@ -1,7 +1,7 @@
 import { db } from "./firebase-config.js";
 import { isAdmin, isGuest, isLoggedIn, loginUser, logout, onAuthChange, perms, canEditAnyCol, nickname, resetPassword } from "./auth.js";
 import { initTopbar, updateWheelEvents, updateSidebarStats, updateFabWarnings } from "./topbar.js";
-import { showToast, formatDate, fullPort, getProgress, getStatus, progColor, CHECKLIST_STEPS, openModal, closeModal, pdfFileName, siCustomerName, normName, findCustomerByName, saveGuard, loadLcCustomers } from "./utils.js";
+import { showToast, formatDate, fullPort, getProgress, getStatus, progColor, CHECKLIST_STEPS, openModal, closeModal, pdfFileName, siCustomerName, normName, findCustomerByName, saveGuard, loadLcCustomers, uiConfirm, uiAlert, uiPrompt, uiDialog } from "./utils.js";
 import {
   collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy, setDoc, writeBatch, getDocs
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
@@ -374,7 +374,7 @@ document.getElementById("btn-confirm-import-plan").addEventListener("click", asy
   const create = parsedPlan.filter(s=>s.action==="create");
   const ow = parsedPlan.filter(s=>s.action==="overwrite" && s.matched);
   const skip = parsedPlan.filter(s=>s.action==="skip");
-  if (!confirm(`Tạo mới ${create.length} · Ghi đè ${ow.length} · Bỏ qua ${skip.length}. Tiếp tục?`)) return;
+  if (!await uiConfirm(`Tạo mới ${create.length} · Ghi đè ${ow.length} · Bỏ qua ${skip.length}.`, { title: "Nhập dữ liệu từ Excel?", icon: "file-import", tone: "blue", okText: "Tiếp tục" })) return;
 
   for (const ns of create) {
     const period = ns.period || monthFromDate(ns.stuffingDate || ns.etd);
@@ -647,11 +647,11 @@ function buildReadonlyTable(orders) {
   </table>`;
 }
 
-window.editPeriod = function(shipId) {
+window.editPeriod = async function(shipId) {
   const s = allShipments.find(x=>x.id===shipId);
   if (!s) return;
   const cur = s.period || "";
-  const val = prompt("Nhập tháng cho lô hàng (định dạng YYYY-MM, ví dụ 2026-06).\nĐể trống để xóa:", cur);
+  const val = await uiPrompt("Nhập tháng cho lô hàng (định dạng YYYY-MM, ví dụ 2026-06). Để trống để xóa.", { title: "Tháng của lô hàng", icon: "calendar", value: cur, placeholder: "2026-06", okText: "Lưu" });
   if (val === null) return; // hủy
   const v = val.trim();
   if (v && !/^\d{4}-\d{2}$/.test(v)) { showToast("Sai định dạng! Dùng YYYY-MM, ví dụ 2026-06"); return; }
@@ -688,7 +688,7 @@ window.ckToggle = async function(shipId, stepId, state, skippable) {
     return;
   }
   if (stepId === 8 && next === "done" && !(s && s.tkhq)) {
-    if (!confirm("Lô này chưa có Số TKHQ. Có muốn tiếp tục đánh dấu hoàn thành bước này không?")) return;
+    if (!await uiConfirm("Lô này chưa có Số TKHQ. Vẫn đánh dấu hoàn thành bước Tờ khai hải quan?", { title: "Chưa có Số TKHQ", okText: "Vẫn đánh dấu" })) return;
   }
   await saveGuard(updateDoc(doc(db,"shipments",shipId), { [`checklist.${stepId}`]: next }));
 };
@@ -745,7 +745,7 @@ document.getElementById("btn-add-edit-row").addEventListener("click", () => {
 
 document.getElementById("btn-save-edit-orders").addEventListener("click", async () => {
   if (!editHot || !editShipId) return;
-  if (!confirm("Lưu tất cả thay đổi?")) return;
+  if (!await uiConfirm("Lưu tất cả thay đổi trong bảng?", { title: "Lưu thay đổi?", icon: "device-floppy", tone: "blue", okText: "Lưu" })) return;
   const data = editHot.getSourceData()
     .filter(r => (r.items||"").toString().trim() || (r.customer||"").toString().trim())
     .map(o => computeRow({
@@ -815,10 +815,10 @@ window.openEditShipment = function(id) {
     </form>`;
   document.getElementById("form-edit-ship").addEventListener("submit", async e => {
     e.preventDefault();
-    if (!confirm("Lưu thay đổi?")) return;
+    if (!await uiConfirm("Lưu các thay đổi của lô hàng này?", { title: "Lưu thay đổi?", icon: "device-floppy", tone: "blue", okText: "Lưu" })) return;
     const tkhqVal = document.getElementById("es-tkhq").value.trim();
     if (tkhqVal && !/^3\d{11}$/.test(tkhqVal)) {
-      if (!confirm(`Số TKHQ "${tkhqVal}" không đúng định dạng (12 chữ số, bắt đầu bằng 3). Vẫn muốn lưu?`)) return;
+      if (!await uiConfirm(`Số TKHQ "${tkhqVal}" không đúng định dạng (12 chữ số, bắt đầu bằng 3).`, { title: "Số TKHQ chưa đúng", okText: "Vẫn lưu" })) return;
     }
     const etdVal = document.getElementById("es-etd").value;
     // Thu thập danh sách container
@@ -838,7 +838,7 @@ window.openEditShipment = function(id) {
       if (no || seal) containers.push({ type, no, seal, tare, gw, ctns, nw, cbm });
     });
     if (contError) {
-      alert(`Số cont "${contError}" không đúng quy tắc.\n\nĐúng phải là 4 chữ cái + 7 chữ số (ví dụ: ABCD1234567).\n\nVui lòng kiểm tra lại số cont.`);
+      await uiAlert(`Số cont "${contError}" không đúng quy tắc. Đúng phải là 4 chữ cái + 7 chữ số (ví dụ: ABCD1234567). Vui lòng kiểm tra lại số cont.`, { title: "Số cont sai quy tắc" });
       return;
     }
     await updateDoc(doc(db,"shipments",id), {
@@ -1011,7 +1011,25 @@ window.openEditShipment = function(id) {
     noEl.addEventListener("input", () => { if (noEl.classList.contains("fi-err")) refreshNoHint(false); });
     sealEl.addEventListener("blur", () => { sealEl.value = sealEl.value.trim(); });
     if (noEl.value) refreshNoHint(false);
-    row.querySelector(".ec-del").addEventListener("click", () => { row.remove(); window._refreshFclLock(); window._refreshContSum?.(); });
+    // 3.3c: xóa dòng có Hoàn tác trong 6 giây (dòng được tháo ra, giữ nguyên số liệu để gắn lại)
+    row.querySelector(".ec-del").addEventListener("click", () => {
+      const label = normContNo(noEl.value) || "(chưa có số)";
+      const ph = document.createElement("div");
+      ph.className = "es-cont-undo";
+      ph.innerHTML = `<div class="ecu-bar"><i class="ti ti-trash"></i><span>Đã xóa container <b></b></span>
+        <button type="button" class="btn btn-sm ecu-btn"><i class="ti ti-arrow-back-up"></i> Hoàn tác</button></div>
+        <div class="ecu-prog"><i></i></div>`;
+      ph.querySelector("b").textContent = label;
+      row.replaceWith(ph);
+      ph.closest(".modal-backdrop")?.setAttribute("data-dirty", "1");
+      window._refreshFclLock(); window._refreshContSum?.();
+      const timer = setTimeout(() => ph.remove(), 6000);
+      ph.querySelector(".ecu-btn").addEventListener("click", () => {
+        clearTimeout(timer);
+        ph.replaceWith(row);
+        window._refreshFclLock(); window._refreshContSum?.();
+      });
+    });
     row.querySelectorAll(".ec-ctns,.ec-nw,.ec-gw,.ec-cbm").forEach(el =>
       el.addEventListener("input", () => window._refreshContSum?.()));
     contListEl.appendChild(row);
@@ -1043,7 +1061,7 @@ function contNoError(v) {
 }
 
 window.deleteShipment = async function(id) {
-  if (!confirm("Xóa toàn bộ lô hàng này? Không thể hoàn tác!")) return;
+  if (!await uiConfirm("Toàn bộ lô hàng sẽ bị xóa và không thể hoàn tác.", { title: "Xóa lô hàng này?", danger: true, okText: "Xóa lô hàng", okIcon: "trash" })) return;
   if (!await saveGuard(deleteDoc(doc(db,"shipments",id)))) return;
   showToast("Đã xóa lô hàng!");
 };
@@ -1427,10 +1445,12 @@ window.saveAssignLC = async function(shipId) {
     if (noPrice) missing.push("Có mã hàng chưa nhập Giá gia công");
 
     if (missing.length) {
-      const ok = confirm(
+      const ok = await uiConfirm(
         "⚠️ Lô này được gán LC nhưng INV CHƯA được cộng vào LC vì còn thiếu:\n\n• " +
         missing.join("\n• ") +
-        "\n\nINV sẽ tự động cộng vào LC khi bổ sung đủ các thông tin trên.\n\nVẫn lưu việc gán LC?"
+        "\n\nINV sẽ tự động cộng vào LC khi bổ sung đủ các thông tin trên.\n\nVẫn lưu việc gán LC?",
+        { title: "INV chưa được cộng vào LC", okText: "Vẫn lưu",
+          html: "Còn thiếu:<ul>" + missing.map(m => "<li>" + m + "</li>").join("") + "</ul>INV sẽ tự cộng vào LC khi bổ sung đủ. Vẫn lưu việc gán LC?" }
       );
       if (!ok) return;
     }
@@ -1886,7 +1906,7 @@ window.reportNguonThu = async function() {
   // Cảnh báo nếu còn lô chưa có số INV
   const noInv = list.filter(s => !s.invoiceNo);
   if (noInv.length) {
-    if (!confirm(`Vẫn còn ${noInv.length} lô hàng chưa có số INV. Bạn có muốn tiếp tục?`)) return;
+    if (!await uiConfirm(`Vẫn còn ${noInv.length} lô hàng chưa có số INV. Vẫn xuất báo cáo?`, { title: "Còn lô chưa có số INV", okText: "Vẫn xuất" })) return;
   }
 
   // Ngày xuất báo cáo (dùng cho nhãn "Đã xuất" / "Dự kiến")
@@ -2628,11 +2648,16 @@ window.doRestore = async function() {
   if (!cols.length) { showToast("Chưa chọn nhóm nào để khôi phục."); return; }
 
   // Xác nhận 2 lớp
-  if (!confirm(mode === "overwrite"
+  if (!await uiConfirm(mode === "overwrite"
     ? "GHI ĐÈ dữ liệu hiện tại bằng file backup?\n\nCác sửa đổi sau ngày backup sẽ MẤT. Tiếp tục?"
-    : "Thêm các mục còn thiếu từ file backup vào hệ thống?")) return;
+    : "Thêm các mục còn thiếu từ file backup vào hệ thống?",
+    mode === "overwrite"
+      ? { title: "Ghi đè dữ liệu?", danger: true, icon: "database-import", okText: "Tiếp tục" }
+      : { title: "Khôi phục dữ liệu?", icon: "database-import", tone: "blue", okText: "Khôi phục" })) return;
   if (mode === "overwrite") {
-    const t = prompt('Xác nhận lần cuối: gõ chữ GHI DE (không dấu) rồi bấm OK:');
+    const t = await uiPrompt('Xác nhận lần cuối: gõ chữ GHI DE (không dấu) rồi bấm OK:',
+      { title: "Xác nhận lần cuối", icon: "database-import", tone: "red", danger: true, match: "GHI DE", placeholder: "GHI DE", okText: "Ghi đè dữ liệu",
+        html: "Gõ chữ <b>GHI DE</b> để ghi đè dữ liệu bằng file backup." });
     if ((t||"").trim().toUpperCase() !== "GHI DE") { showToast("Đã hủy khôi phục."); return; }
   }
 
@@ -2675,8 +2700,8 @@ function maybeFridayBackup() {
     if (localStorage.getItem("backupReminded") === today) return;
     localStorage.setItem("backupReminded", today);
   } catch(e){}
-  setTimeout(() => {
-    if (confirm("Hôm nay thứ 6 — bạn có muốn tải file backup dữ liệu về máy không?\n\n(Nên lưu thêm 1 bản lên Google Drive cho chắc.)")) downloadBackup();
+  setTimeout(async () => {
+    if (await uiConfirm("Hôm nay thứ 6 — bạn có muốn tải file backup dữ liệu về máy không?\n\n(Nên lưu thêm 1 bản lên Google Drive cho chắc.)", { title: "Tải backup cuối tuần?", icon: "download", tone: "blue", okText: "Tải backup", cancelText: "Để sau" })) downloadBackup();
   }, 1200);
 }
 
@@ -2725,3 +2750,47 @@ onAuthChange(user => {
 
 showCalendar();       // hiện lịch ngay khi tải trang (trống nếu chưa đăng nhập)
 renderCalendar();
+
+// ====== 3.3b: PHÍM TẮT CHO CÁC CỬA SỔ (chỉ trang chính, bản máy tính) ======
+// Esc = đóng cửa sổ trên cùng (đã gõ mà chưa lưu thì hỏi lại); Ctrl+Enter = bấm nút chính màu xanh.
+// Cửa sổ có bảng Excel (Handsontable) không dùng Esc để đóng — Esc ở đó vẫn là hủy sửa ô.
+window.__kbdModals = true;
+function topOpenModal() {
+  const list = [...document.querySelectorAll(".modal-backdrop.open")];
+  return list.length ? list[list.length - 1] : null;
+}
+document.addEventListener("input", e => {
+  const m = e.target.closest && e.target.closest(".modal-backdrop.open");
+  if (m) m.dataset.dirty = "1";
+}, true);
+document.addEventListener("change", e => {
+  const m = e.target.closest && e.target.closest(".modal-backdrop.open");
+  if (m) m.dataset.dirty = "1";
+}, true);
+document.addEventListener("keydown", async e => {
+  if (document.querySelector(".ui-dlg-backdrop")) return;   // đang có hộp thoại 3.3a, để nó tự xử lý
+  if (e.key === "Escape") {
+    if (document.getElementById("doc-floating-menu") || document.getElementById("co-floating-menu")) { closeDocMenu?.(); return; }
+    const m = topOpenModal();
+    if (!m || m.querySelector(".handsontable")) return;
+    if (e.target.closest && e.target.closest(".handsontable")) return;
+    e.preventDefault();
+    if (m.dataset.dirty) {
+      const v = await uiDialog({ title: "Đóng mà không lưu?", message: "Các thay đổi vừa nhập trong cửa sổ này sẽ mất.",
+        icon: "alert-triangle", tone: "amber",
+        buttons: [{ label: "Đóng, bỏ thay đổi", value: "close", cls: "btn-danger" }, { label: "Ở lại", value: null, cls: "btn-primary" }] });
+      if (v !== "close") return;
+    }
+    const x = m.querySelector(".modal-close");
+    if (x) x.click(); else closeModal(m.id);
+    delete m.dataset.dirty;
+  } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    const m = topOpenModal();
+    if (!m || m.querySelector(".handsontable")) return;
+    const prim = [...m.querySelectorAll(".btn-primary")].filter(b => b.offsetParent !== null && !b.disabled);
+    if (prim.length !== 1) return;   // không rõ nút nào là nút chính thì không làm gì
+    e.preventDefault();
+    prim[0].click();
+  }
+});
+

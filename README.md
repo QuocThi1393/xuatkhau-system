@@ -3,7 +3,7 @@
 Web quản lý lô hàng xuất khẩu của bộ phận XNK: lịch xuất hàng, đơn hàng, checklist chứng từ, LC, định mức, thanh toán và in chứng từ.
 
 - **Địa chỉ web:** https://quocthi1393.github.io/xuatkhau-system/
-- **Phiên bản hiện tại:** 3.2 (ghi ở góc dưới trang chủ)
+- **Phiên bản hiện tại:** 3.3 (ghi ở góc dưới trang chủ)
 - **Chạy trên:** GitHub Pages (nhánh `main`) + Firebase project `dulieuxuatkhau` (Firestore + Đăng nhập email/mật khẩu)
 
 ---

@@ -125,7 +125,7 @@ L/C NO. LC002200003063">${(def.lcNo||"")}</textarea>
     <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="si-itemlist" ${def.showItemList?"checked":""}> Hiện danh sách Contract/Style</label>
     <div class="form-footer">
       <button type="button" class="btn" onclick="closeModalById('modal-si')">Hủy</button>
-      <button type="button" class="btn btn-primary" onclick="saveSI('${shipId}')"><i class="ti ti-file-export"></i> Lưu & Xuất SI</button>
+      <button type="button" class="btn btn-primary" onclick="runBusy(this,()=>saveSI('${shipId}'))"><i class="ti ti-file-export"></i> Lưu & Xuất SI</button>
     </div>`;
   openModal("modal-si");
 };
@@ -573,7 +573,7 @@ window.openCODraft = async function(shipId, type) {
       </div>
       <div class="form-footer">
         <button type="button" class="btn" onclick="closeModalById('modal-co-draft')">Hủy</button>
-        <button type="button" class="btn btn-primary" onclick="confirmExportCO()"><i class="ti ti-certificate"></i> Xuất Draft CO</button>
+        <button type="button" class="btn btn-primary" onclick="runBusy(this,()=>confirmExportCO())"><i class="ti ti-certificate"></i> Xuất Draft CO</button>
       </div>`;
   } else {
     document.getElementById("co-draft-body").innerHTML = `
@@ -624,7 +624,7 @@ window.openCODraft = async function(shipId, type) {
       </div>
       <div class="form-footer">
         <button type="button" class="btn" onclick="closeModalById('modal-co-draft')">Hủy</button>
-        <button type="button" class="btn btn-primary" onclick="confirmExportCO()"><i class="ti ti-certificate"></i> Xuất Draft CO</button>
+        <button type="button" class="btn btn-primary" onclick="runBusy(this,()=>confirmExportCO())"><i class="ti ti-certificate"></i> Xuất Draft CO</button>
       </div>`;
   }
   openModal("modal-co-draft");
@@ -2059,7 +2059,7 @@ window.openDebitNote = async function(shipId) {
     </label>
     <div class="form-footer">
       <button type="button" class="btn" onclick="closeModalById('modal-debitnote')">Hủy</button>
-      <button type="button" class="btn btn-primary" onclick="saveDebitNoteAndExport('${shipId}')"><i class="ti ti-file-export"></i> Lưu &amp; Xuất Debit Note</button>
+      <button type="button" class="btn btn-primary" onclick="runBusy(this,()=>saveDebitNoteAndExport('${shipId}'))"><i class="ti ti-file-export"></i> Lưu &amp; Xuất Debit Note</button>
     </div>`;
   openModal("modal-debitnote");
   updateDnMarkPreview();

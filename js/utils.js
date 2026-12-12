@@ -1,3 +1,7 @@
+// 3.2a: toast 3 kiểu — lỗi (bắt đầu "⚠"): nền đỏ, giữ 10 giây, có nút ×;
+// thành công (bắt đầu "Đã" / có "thành công"): nền xanh; còn lại: nền tối như cũ.
+// Bản điện thoại (mobile.html) giữ nguyên kiểu cũ.
+let _toastTimer = null;
 export function showToast(msg, duration = 2500) {
   let t = document.getElementById("toast");
   if (!t) {
@@ -6,10 +10,67 @@ export function showToast(msg, duration = 2500) {
     t.className = "toast";
     document.body.appendChild(t);
   }
-  t.textContent = msg;
+  clearTimeout(_toastTimer);
+  const isMobile = /mobile\.html$/i.test(location.pathname);
+  const text = String(msg ?? "");
+  if (isMobile) {
+    t.className = "toast";
+    t.textContent = text;
+  } else {
+    const isErr = text.trim().startsWith("⚠");
+    const isOk  = !isErr && (/^\s*(✓\s*)?Đã(\s|!|$)/.test(text) || /thành công/i.test(text));
+    const body  = isErr ? text.trim().replace(/^⚠\s*/, "") : text;
+    t.className = "toast toast-d" + (isErr ? " toast-err" : isOk ? " toast-ok" : "");
+    t.innerHTML = "";
+    if (isErr || isOk) {
+      const ic = document.createElement("i");
+      ic.className = "ti " + (isErr ? "ti-alert-triangle" : "ti-circle-check");
+      t.appendChild(ic);
+    }
+    const sp = document.createElement("span");
+    sp.textContent = body;
+    t.appendChild(sp);
+    if (isErr) {
+      const x = document.createElement("button");
+      x.type = "button"; x.className = "toast-x"; x.title = "Đóng";
+      x.innerHTML = '<i class="ti ti-x"></i>';
+      x.onclick = () => { clearTimeout(_toastTimer); t.classList.remove("show"); };
+      t.appendChild(x);
+      duration = Math.max(duration, 10000);
+    } else {
+      duration = Math.max(duration, 3000);
+    }
+  }
+  // reflow để hiệu ứng chạy lại khi toast mới đè toast cũ
+  void t.offsetWidth;
   t.classList.add("show");
-  setTimeout(() => t.classList.remove("show"), duration);
+  _toastTimer = setTimeout(() => t.classList.remove("show"), duration);
 }
+
+// 3.2a: khóa nút trong lúc chạy việc (xuất file / lưu) để không bấm 2 lần ra 2 file.
+// Dùng trong onclick: runBusy(this, () => saveSI('id'))
+export async function runBusy(btn, fn, label = "Đang xuất...") {
+  // Bản điện thoại giữ nguyên như cũ (chưa đổi giao diện mobile)
+  if (/mobile\.html$/i.test(location.pathname)) return fn();
+  if (!btn || btn.dataset.busy === "1") return;
+  btn.dataset.busy = "1";
+  const oldHTML = btn.innerHTML;
+  btn.disabled = true;
+  btn.classList.add("btn-busy");
+  btn.innerHTML = `<span class="btn-spin"></span> ${label}`;
+  try {
+    return await fn();
+  } catch (e) {
+    console.warn("runBusy:", e);
+    showToast("⚠ Có lỗi khi thực hiện: " + (e?.message || e));
+  } finally {
+    btn.innerHTML = oldHTML;
+    btn.disabled = false;
+    btn.classList.remove("btn-busy");
+    delete btn.dataset.busy;
+  }
+}
+window.runBusy = runBusy;
 
 export const PORT_FULLNAME = {
   "YOKO": "YOKOHAMA",

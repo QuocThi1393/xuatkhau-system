@@ -806,6 +806,7 @@ window.openEditShipment = function(id) {
       <div class="form-group">
         <label class="form-label">Số TKHQ (Tờ khai hải quan)</label>
         <input class="form-input" id="es-tkhq" value="${s.tkhq||""}" placeholder="VD: 308730154260" maxlength="12" inputmode="numeric">
+        <div class="field-hint" id="es-tkhq-hint"></div>
       </div>
       <div class="form-footer">
         <button type="button" class="btn" onclick="closeModalById('modal-edit-shipment')">Hủy</button>
@@ -825,7 +826,7 @@ window.openEditShipment = function(id) {
     let contError = "";
     document.querySelectorAll("#es-cont-list .es-cont-row").forEach(row => {
       const type = row.querySelector(".ec-type").value;
-      const no   = row.querySelector(".ec-no").value.trim().toUpperCase();
+      const no   = normContNo(row.querySelector(".ec-no").value);
       const seal = row.querySelector(".ec-seal").value.trim();
       const tare = parseFloat(row.querySelector(".ec-tare").value) || 0;
       const gw   = parseFloat(row.querySelector(".ec-gw").value) || 0;
@@ -860,6 +861,25 @@ window.openEditShipment = function(id) {
     closeModal("modal-edit-shipment");
     showToast("Đã cập nhật lô hàng!");
   });
+
+  // 3.2b: cảnh báo Số TKHQ ngay khi gõ (chỉ cảnh báo, vẫn cho lưu)
+  const tkhqEl = document.getElementById("es-tkhq");
+  const tkhqHintEl = document.getElementById("es-tkhq-hint");
+  const refreshTkhqHint = () => {
+    const v = tkhqEl.value.trim();
+    let msg = "", cls = "";
+    if (v) {
+      if (/^3\d{11}$/.test(v)) { msg = "Đúng định dạng"; cls = "ok"; }
+      else if (/\D/.test(v)) { msg = "Chỉ được gồm chữ số (12 số, bắt đầu bằng 3). Vẫn lưu được."; cls = "warn"; }
+      else if (v.length !== 12) { msg = `Mới có ${v.length} số, cần đủ 12 số và bắt đầu bằng 3. Vẫn lưu được.`; cls = "warn"; }
+      else { msg = "Số TKHQ phải bắt đầu bằng 3. Vẫn lưu được."; cls = "warn"; }
+    }
+    tkhqEl.classList.toggle("fi-warn", cls === "warn");
+    tkhqHintEl.className = "field-hint" + (cls ? " " + cls : "");
+    tkhqHintEl.innerHTML = msg ? `<i class="ti ti-${cls==="ok"?"circle-check":"alert-triangle"}"></i> ${msg}` : "";
+  };
+  tkhqEl.addEventListener("input", refreshTkhqHint);
+  refreshTkhqHint();
 
   // Khởi tạo danh sách container
   const contListEl = document.getElementById("es-cont-list");
@@ -963,6 +983,7 @@ window.openEditShipment = function(id) {
         </div>
         <button type="button" class="btn btn-sm btn-danger ec-del" style="height:32px;width:32px;padding:0;display:flex;align-items:center;justify-content:center" title="Xóa container này"><i class="ti ti-trash" style="font-size:14px"></i></button>
       </div>
+      <div class="field-hint ec-hint" style="padding-left:128px;margin:-3px 0 6px"></div>
       <div class="ec-detail" style="display:none;grid-template-columns:${CONT_GRID_COLS};gap:6px">
         <span></span>
         <div><div style="font-size:10.5px;color:var(--blue-text);margin-bottom:2px;white-space:nowrap">Số Thùng</div><input class="form-input ec-ctns" type="number" step="any" value="${c.ctns||""}" style="width:100%;padding:0 6px;height:32px;font-size:12.5px" title="Số carton đóng trong cont này"></div>
@@ -971,6 +992,25 @@ window.openEditShipment = function(id) {
         <div><div style="font-size:10.5px;color:var(--blue-text);margin-bottom:2px;white-space:nowrap">CBM</div><input class="form-input ec-cbm" type="number" step="any" value="${c.cbm||""}" style="width:100%;padding:0 6px;height:32px;font-size:12.5px" title="Thể tích cont này"></div>
         <span></span>
       </div>`;
+    // 3.2b: số cont — rời ô thì tự viết hoa, bỏ khoảng trắng/gạch; sai quy tắc báo đỏ ngay dưới ô
+    const noEl = row.querySelector(".ec-no"), sealEl = row.querySelector(".ec-seal");
+    const hintEl = row.querySelector(".ec-hint");
+    const refreshNoHint = (fixed) => {
+      const v = normContNo(noEl.value);
+      const err = v ? contNoError(v) : "";
+      noEl.classList.toggle("fi-err", !!err);
+      hintEl.className = "field-hint ec-hint" + (err ? " err" : fixed ? " ok" : "");
+      hintEl.innerHTML = err ? `<i class="ti ti-alert-circle"></i> ${err}`
+                       : fixed ? `<i class="ti ti-circle-check"></i> Đã tự sửa thành ${v}` : "";
+    };
+    noEl.addEventListener("blur", () => {
+      const before = noEl.value, v = normContNo(before);
+      noEl.value = v;
+      refreshNoHint(v && before !== v && !contNoError(v));
+    });
+    noEl.addEventListener("input", () => { if (noEl.classList.contains("fi-err")) refreshNoHint(false); });
+    sealEl.addEventListener("blur", () => { sealEl.value = sealEl.value.trim(); });
+    if (noEl.value) refreshNoHint(false);
     row.querySelector(".ec-del").addEventListener("click", () => { row.remove(); window._refreshFclLock(); window._refreshContSum?.(); });
     row.querySelectorAll(".ec-ctns,.ec-nw,.ec-gw,.ec-cbm").forEach(el =>
       el.addEventListener("input", () => window._refreshContSum?.()));
@@ -987,6 +1027,20 @@ window.openEditShipment = function(id) {
   window._refreshFclLock();
   openModal("modal-edit-shipment");
 };
+
+// 3.2b: chuẩn hóa & kiểm tra số container (4 chữ cái + 7 chữ số)
+function normContNo(v) {
+  return String(v || "").toUpperCase().replace(/[\s\-._/]+/g, "");
+}
+function contNoError(v) {
+  if (/^[A-Z]{4}[0-9]{7}$/.test(v)) return "";
+  const m = v.match(/^([A-Z]{4})([0-9]+)$/);
+  if (m) {
+    const d = m[2].length - 7;
+    return d < 0 ? `Thiếu ${-d} số. Đúng: 4 chữ + 7 số` : `Thừa ${d} số. Đúng: 4 chữ + 7 số`;
+  }
+  return "Sai quy tắc. Đúng: 4 chữ + 7 số (VD: ABCD1234567)";
+}
 
 window.deleteShipment = async function(id) {
   if (!confirm("Xóa toàn bộ lô hàng này? Không thể hoàn tác!")) return;
@@ -1334,7 +1388,7 @@ window.openAssignLC = async function(shipId) {
           const chk = (ok,label) => `<div style="font-size:12px;display:flex;align-items:center;gap:6px;color:${ok?'var(--green-text)':'var(--red-text)'}">
             <i class="ti ti-${ok?'circle-check':'circle-x'}"></i> ${label}</div>`;
           const allOk = exported && hasInv && hasInvDate && hasPrice;
-          return `<div style="background:${allOk?'var(--green-bg)':'#FFF8E8'};border-radius:var(--radius-md);padding:10px 12px;margin-bottom:12px">
+          return `<div style="background:${allOk?'var(--green-bg)':'var(--warn-soft)'};border-radius:var(--radius-md);padding:10px 12px;margin-bottom:12px">
             <div style="font-size:11px;font-weight:500;margin-bottom:6px;color:var(--text-muted)">ĐIỀU KIỆN ĐỂ INV CỘNG VÀO LC:</div>
             ${chk(exported,"Đã làm tờ khai Hải quan (bước 8)")}
             ${chk(hasInv,"Có Số hóa đơn (Invoice No.)")}
@@ -1547,7 +1601,7 @@ window.runStats = function() {
     </table>
     <div class="form-footer">
       <button type="button" class="btn" onclick="closeModalById('modal-stats')">Đóng</button>
-      <button type="button" class="btn btn-primary" onclick="exportStats()"><i class="ti ti-file-spreadsheet"></i> Xuất Excel</button>
+      <button type="button" class="btn btn-primary" onclick="runBusy(this,()=>exportStats())"><i class="ti ti-file-spreadsheet"></i> Xuất Excel</button>
     </div>`;
 };
 
@@ -2254,7 +2308,7 @@ function renderCalendar() {
       </div>
       <div class="cal-legend">
         <span><i class="ti ti-package" style="color:#BA7517"></i> Đóng hàng</span>
-        <span><i class="ti ti-ship" style="color:#185FA5"></i> Tàu chạy (ETD)</span>
+        <span><i class="ti ti-ship" style="color:var(--blue-text)"></i> Tàu chạy (ETD)</span>
         <button class="btn btn-sm" id="cal-today" style="margin-left:auto;padding:3px 10px">Hôm nay</button>
       </div>
       <div class="cal-grid">
@@ -2288,7 +2342,7 @@ window.openShipmentPopup = function(shipId, month) {
       if (detail && !detail.classList.contains("open")) { detail.classList.add("open"); cv?.classList.add("open"); }
       card.scrollIntoView({behavior:"smooth", block:"center"});
       card.style.transition = "box-shadow .3s";
-      card.style.boxShadow = "0 0 0 3px #185FA5";
+      card.style.boxShadow = "0 0 0 3px var(--blue-text)";
       setTimeout(()=>{ card.style.boxShadow = ""; }, 1600);
     } else {
       // Lô không nằm trong tháng đang lọc → bỏ lọc tháng rồi thử lại
@@ -2299,7 +2353,7 @@ window.openShipmentPopup = function(shipId, month) {
         if (card2) {
           card2.scrollIntoView({behavior:"smooth", block:"center"});
           card2.style.transition = "box-shadow .3s";
-          card2.style.boxShadow = "0 0 0 3px #185FA5";
+          card2.style.boxShadow = "0 0 0 3px var(--blue-text)";
           setTimeout(()=>{ card2.style.boxShadow = ""; }, 1600);
         }
       }, 100);
@@ -2397,7 +2451,7 @@ function syncTopbarWidgets() {
       const card = document.getElementById("card-" + shipId);
       if (card) {
         card.scrollIntoView({ behavior: "smooth", block: "center" });
-        card.style.outline = "2px solid #E24B4A";
+        card.style.outline = "2px solid var(--alert)";
         setTimeout(() => { card.style.outline = ""; }, 2500);
       }
     }, 350);

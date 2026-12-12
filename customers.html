@@ -360,6 +360,7 @@ L/C NO. LC002200003063">${(t.lcNo||"")}</textarea>
       <select class="form-select" id="sit-billtype" style="max-width:240px">
         <option value="SURRENDERED" ${(t.billType||"SURRENDERED")==="SURRENDERED"?"selected":""}>SURRENDERED B/L</option>
         <option value="SEAWAY" ${t.billType==="SEAWAY"?"selected":""}>SEAWAY BILL</option>
+        <option value="AIRWAY" ${t.billType==="AIRWAY"?"selected":""}>AIRWAY BILL</option>
       </select>
     </div>
     <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="sit-itemlist" ${t.showItemList!==false?"checked":""}> Hiện danh sách Contract/Style</label>

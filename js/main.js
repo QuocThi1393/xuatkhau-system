@@ -1,7 +1,7 @@
 import { db } from "./firebase-config.js";
 import { isAdmin, isGuest, isLoggedIn, loginUser, logout, onAuthChange, perms, canEditAnyCol, nickname, resetPassword } from "./auth.js";
 import { initTopbar, updateWheelEvents, updateSidebarStats, updateFabWarnings } from "./topbar.js";
-import { showToast, formatDate, fullPort, getProgress, getStatus, progColor, CHECKLIST_STEPS, openModal, closeModal, pdfFileName, siCustomerName, normName, findCustomerByName, saveGuard } from "./utils.js";
+import { showToast, formatDate, fullPort, getProgress, getStatus, progColor, CHECKLIST_STEPS, openModal, closeModal, pdfFileName, siCustomerName, normName, findCustomerByName, saveGuard, loadLcCustomers } from "./utils.js";
 import {
   collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy, setDoc, writeBatch, getDocs
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
@@ -1296,15 +1296,16 @@ window.openAssignLC = async function(shipId) {
     lcList = snap.docs.map(d=>({id:d.id, ...d.data()}));
   } catch(e){}
 
-  // Map tên khách LC ↔ key
-  const LC_MAP = { "MITSUWA":"MITSUWA", "SANMARINO":"SANMARINO", "HEMD (OGITA)":"NPT", "ACROS":"ACROS" };
+  // Map tên khách LC ↔ key (theo danh sách khách LC ở trang LC — 3.1.2)
+  const lcCustomers = await loadLcCustomers(db);
+  const LC_MAP = Object.fromEntries(lcCustomers.map(x => [x.linkedCustomer, x.key]));
   const custs = [...new Set((s.orders||[]).map(o=>o.customer).filter(Boolean))];
   const lcKey = custs.map(c=>LC_MAP[c]).find(Boolean);
 
   let body;
   if (!lcKey) {
     body = `<div style="font-size:13px;color:var(--text-muted);padding:8px 0">
-      Lô này không thuộc khách hàng dùng LC (MITSUWA, SANMARINO, NPT/HEMD, ACROS).
+      Lô này không thuộc khách hàng dùng LC (${lcCustomers.map(x=>x.key===x.linkedCustomer?x.key:`${x.key}/${x.linkedCustomer}`).join(", ")}).
     </div>
     <div class="form-footer"><button class="btn" onclick="closeModalById('modal-assign-lc')">Đóng</button></div>`;
   } else {
@@ -1840,7 +1841,7 @@ window.reportNguonThu = async function() {
   const reportDateVN = asOf ? fmtDateVN(asOf) : todayVN;
 
   // Khách hàng dùng LC (cùng danh sách với chức năng gán LC)
-  const LC_CUSTOMERS = ["MITSUWA", "SANMARINO", "HEMD (OGITA)", "ACROS"];
+  const LC_CUSTOMERS = (await loadLcCustomers(db)).map(x => x.linkedCustomer);
   // Hình thức chuyển phát nhanh / hàng không → FCA
   const FCA_KEYS = ["AIR", "OCS", "DHL", "FEDEX", "EMS", "UPS", "TNT"];
 

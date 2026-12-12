@@ -1,7 +1,7 @@
 // ====== XUẤT CHỨNG TỪ (SI + CO) — tách từ main.js ======
 import { db } from "./firebase-config.js";
 import { isGuest, isAdmin } from "./auth.js";
-import { showToast, fullPort, openModal, closeModal, pdfFileName, siCustomerName, normName, findCustomerByName, saveGuard } from "./utils.js";
+import { showToast, fullPort, openModal, closeModal, pdfFileName, siCustomerName, normName, findCustomerByName, saveGuard, loadLcCustomers, isLcCustomerName } from "./utils.js";
 import { doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 // Truy cập danh sách lô hàng do main.js quản lý
@@ -9,11 +9,9 @@ function shipments() { return (window.__getAllShipments ? window.__getAllShipmen
 
 // ====== XUẤT SI (DRAFT B/L) ======
 const SI_DEFAULT_SHIPPER = "TOMIYA SUMMIT GARMENT EXPORT CO., LTD.\nLOT B1, LONG BINH TECHNO PARK (LOTECO) EPZ,\nLONG BINH WARD, DONG NAI PROVINCE, VIET NAM\nTEL: 84-251-3992537       FAX: 84-251-3992540";
-const SI_LC_CUSTOMERS = ["MITSUWA","SANMARINO","ACROS","HEMD"];
-
-function siIsLcCust(custName, s) {
-  const U = (custName||"").toUpperCase();
-  return SI_LC_CUSTOMERS.some(n => U.includes(n)) || !!(s && s.lcId);
+// Khách LC lấy theo danh sách ở trang LC (settings/lcCustomers) — 3.1.2
+function siIsLcCust(custName, s, lcCustomers) {
+  return isLcCustomerName(lcCustomers, custName) || !!(s && s.lcId);
 }
 function siDistinctHsCodes(s) { return [...new Set((s.orders||[]).map(o=>o.hsCode).filter(Boolean))]; }
 function siItemList(s) {
@@ -67,7 +65,8 @@ window.openSI = async function(shipId) {
     consigneeText: existing.consigneeText || tpl.consigneeText || cust.consignee || "",
     notifyText: existing.notifyText || tpl.notifyText || cust.consignee || "",
     goodsDescription: existing.goodsDescription || tpl.goodsDescription || cust.description || "SHIRTS",
-    billType: existing.billType || tpl.billType || "SURRENDERED",
+    // Lô đi AIR chưa lưu loại bill → chọn sẵn AIRWAY BILL (vẫn đổi được)
+    billType: existing.billType || ((s.container||"").toUpperCase().includes("AIR") ? "AIRWAY" : (tpl.billType || "SURRENDERED")),
     freightCollect: existing.freightCollect ?? true,
     showItemList: existing.showItemList ?? tpl.showItemList ?? true,
     lcNo: existing.lcNo || lcNoSuggest || tpl.lcNo || "",
@@ -86,7 +85,7 @@ window.openSI = async function(shipId) {
          ${fwdOptionsHTML}
        </select>`;
 
-  const showLcField = siIsLcCust(custName, s);
+  const showLcField = siIsLcCust(custName, s, await loadLcCustomers(db));
 
   document.getElementById("si-form-body").innerHTML = `
     <div class="form-group">
@@ -118,6 +117,7 @@ L/C NO. LC002200003063">${(def.lcNo||"")}</textarea>
         <select class="form-select" id="si-billtype">
           <option value="SURRENDERED" ${def.billType==="SURRENDERED"?"selected":""}>SURRENDERED B/L</option>
           <option value="SEAWAY" ${def.billType==="SEAWAY"?"selected":""}>SEAWAY BILL</option>
+          <option value="AIRWAY" ${def.billType==="AIRWAY"?"selected":""}>AIRWAY BILL</option>
         </select>
       </div>
       <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;margin-top:22px"><input type="checkbox" id="si-freight" ${def.freightCollect?"checked":""}> Freight Collect</label>
@@ -229,7 +229,8 @@ function renderSIPrint(s) {
   const now = new Date();
   const dateStr = `${now.toLocaleString("en-US",{month:"short"}).toUpperCase()} ${String(now.getDate()).padStart(2,"0")}, ${now.getFullYear()}`;
   const etdStr = s.etd ? (() => { const d = new Date(s.etd); return `${d.toLocaleString("en-US",{month:"long"})} ${d.getDate()}, ${d.getFullYear()}`; })() : "";
-  const billTypeText = si.billType === "SEAWAY" ? "SEAWAY BILL" : "SURRENDERED B/L";
+  const billTypeText = si.billType === "SEAWAY" ? "SEAWAY BILL" : si.billType === "AIRWAY" ? "AIRWAY BILL" : "SURRENDERED B/L";
+  const copyDocText = si.billType === "AIRWAY" ? "AWB" : "B/L";
   const lcBlock = si.lcNo ? `<tr><td colspan="5">${si.lcNo.replace(/\n/g,"<br>")}</td></tr>` : "";
   const toLines = (si.toText||"").split("\n").filter(Boolean);
 
@@ -320,7 +321,7 @@ function renderSIPrint(s) {
   ${si.freightCollect ? `<b>"FREIGHT COLLECT"</b><br>` : ""}
   <b>HS CODE: ${hsCodes}&nbsp;&nbsp;&nbsp;DON'T SHOW ON B/L</b><br>
   <b>${billTypeText}</b><br>
-  <b>PLEASE SEND COPY B/L THROUGH E-MAIL: tos2@tosg.com.vn</b>
+  <b>PLEASE SEND COPY ${copyDocText} THROUGH E-MAIL: tos2@tosg.com.vn</b>
 </div>
 
 <div style="margin-top:10px"><b>SHIPPING MARKS:</b><div style="margin-top:4px;font-weight:bold;white-space:pre-line">${(s.shipMark||"").replace(/</g,"&lt;")}</div></div>
@@ -1025,15 +1026,26 @@ window.openPackingList = async function(shipId) {
 
   // TERM OF PAYMENT: mặc định T/T; khách có L/C thì hỏi (1 cú bấm)
   const U = (firstCust||"").toUpperCase();
-  const isLcCust = ["MITSUWA","SANMARINO","ACROS","HEMD"].some(n => U.includes(n));
+  const isLcCust = isLcCustomerName(await loadLcCustomers(db), U);
   let term = "T/T";
   if (isLcCust) {
     const useLC = confirm(`Khách hàng "${firstCust}" có L/C.\n\nLô này thanh toán bằng L/C?\n\n• OK = L/C\n• Cancel = T/T`);
     term = useLC ? "L/C" : "T/T";
   }
 
+  // Người ký: dùng chung Admin ▸ Thông tin chức vụ và con dấu (settings/debitNote) — 3.1.2
+  let signer = { ...DN_SIGNER_FALLBACK };
+  try {
+    const { doc:d2, getDoc } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
+    const snap = await getDoc(d2(db, "settings", "debitNote"));
+    if (snap.exists()) {
+      const data = snap.data();
+      signer = { signerName: data.signerName || signer.signerName, signerTitle: data.signerTitle || signer.signerTitle };
+    }
+  } catch(e) {}
+
   renderPackingA4(s, cust, { invoice:s.invoiceNo||"", invDate:s.invoiceDate||"", term, contData,
-    totalCtns, totalPcs, totalGW, totalNW, totalCBM, vgm });
+    totalCtns, totalPcs, totalGW, totalNW, totalCBM, vgm, signer });
 };
 
 function renderPackingA4(s, cust, p) {
@@ -1134,8 +1146,8 @@ function renderPackingA4(s, cust, p) {
 
 <div class="footer-sign">
   <div style="font-weight:bold">TOMIYA SUMMIT GARMENT EXPORT CO.,LTD</div>
-  <div style="margin-top:40px;font-weight:bold">NGUYEN THI OANH</div>
-  <div style="font-weight:bold">IMP-EXP DEPT LEADER</div>
+  <div style="margin-top:40px;font-weight:bold">${dnEsc((p.signer||DN_SIGNER_FALLBACK).signerName)}</div>
+  <div style="font-weight:bold">${dnEsc((p.signer||DN_SIGNER_FALLBACK).signerTitle)}</div>
 </div>
 
 <div class="no-print" style="text-align:center;margin-top:20px">
@@ -2155,6 +2167,7 @@ window.openDebitNoteSettings = async function() {
         <input class="form-input" id="dns-signer-title" value="${dnEsc(cur.signerTitle).replace(/"/g,"&quot;")}">
       </div>
     </div>
+    <div style="font-size:12px;color:var(--text-muted);margin:-4px 0 10px">Người ký và Chức vụ dùng chung cho bản in Debit Note và Packing List.</div>
     <div class="form-group">
       <label class="form-label">Ảnh con dấu + chữ ký</label>
       <div style="display:flex;align-items:center;gap:14px">

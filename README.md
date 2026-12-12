@@ -3,7 +3,7 @@
 Web quản lý lô hàng xuất khẩu của bộ phận XNK: lịch xuất hàng, đơn hàng, checklist chứng từ, LC, định mức, thanh toán và in chứng từ.
 
 - **Địa chỉ web:** https://quocthi1393.github.io/xuatkhau-system/
-- **Phiên bản hiện tại:** 3.1.1 (ghi ở góc dưới trang chủ)
+- **Phiên bản hiện tại:** 3.1.2 (ghi ở góc dưới trang chủ)
 - **Chạy trên:** GitHub Pages (nhánh `main`) + Firebase project `dulieuxuatkhau` (Firestore + Đăng nhập email/mật khẩu)
 
 ---
@@ -53,7 +53,7 @@ File dùng chung: `js/topbar.js` (thanh trên + menu trái), `js/utils.js` (hàm
 | `lc` | LC |
 | `declarations` | Định mức (mỗi lô một bản, ID = ID lô hàng) |
 | `payments` | Thanh toán |
-| `settings` | Cài đặt: `payment` (thanh toán), `debitNote` (người ký, ảnh con dấu) |
+| `settings` | Cài đặt: `payment` (thanh toán), `debitNote` (người ký + chức vụ dùng cho Debit Note và Packing List, ảnh con dấu), `lcCustomers` (danh sách khách dùng LC, thêm ở trang LC) |
 | `users` | Vai trò và nickname của từng tài khoản |
 
 Lưu ý: checklist bước cuối có id `11` (hiển thị là bước 10). Không đổi id các bước, dữ liệu cũ đang dùng.

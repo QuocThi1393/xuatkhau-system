@@ -135,6 +135,32 @@ export async function findCustomerByName(db, custName) {
   } catch(e) { return {}; }
 }
 
+// ====== KHÁCH HÀNG DÙNG LC (3.1.2) ======
+// Danh sách lưu ở Firestore settings/lcCustomers { list:[{key,color,linkedCustomer,match?}] }.
+// Chưa có thì dùng 4 khách mặc định như các bản trước.
+// match: chữ dùng để nhận diện tên khách khi so "có chứa" (mặc định = linkedCustomer).
+export const DEFAULT_LC_CUSTOMERS = [
+  { key:"MITSUWA",   color:"#E15554", linkedCustomer:"MITSUWA" },
+  { key:"SANMARINO", color:"#3BB273", linkedCustomer:"SANMARINO" },
+  { key:"NPT",       color:"#4D9DE0", linkedCustomer:"HEMD (OGITA)", match:"HEMD" },
+  { key:"ACROS",     color:"#E1A731", linkedCustomer:"ACROS" },
+];
+export async function loadLcCustomers(db) {
+  try {
+    const { doc, getDoc } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
+    const snap = await getDoc(doc(db, "settings", "lcCustomers"));
+    const list = snap.exists() ? snap.data().list : null;
+    if (Array.isArray(list) && list.length) return list;
+  } catch(e) {}
+  return DEFAULT_LC_CUSTOMERS.map(x => ({ ...x }));
+}
+// Tên khách có "chứa" chữ nhận diện của một khách LC không (dùng cho SI / Packing List)
+export function isLcCustomerName(list, custName) {
+  const U = (custName||"").toUpperCase();
+  if (!U) return false;
+  return (list||[]).some(x => { const m = (x.match || x.linkedCustomer || "").toUpperCase().trim(); return m && U.includes(m); });
+}
+
 // ====== GIAO DIỆN SÁNG / TỐI ======
 export function currentTheme() {
   return document.documentElement.dataset.theme === "dark" ? "dark" : "light";

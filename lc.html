@@ -24,7 +24,10 @@
   <!-- Danh sách 4 khách LC -->
   <div id="lc-customers-view">
     <div class="toolbar">
-      <span style="font-size:15px;font-weight:500">Quản lý LC theo khách hàng</span>
+      <div class="toolbar-left"><span style="font-size:15px;font-weight:500">Quản lý LC theo khách hàng</span></div>
+      <div class="toolbar-right">
+        <button class="btn btn-primary" id="btn-add-lccust" style="display:none" onclick="openAddLcCustomer()"><i class="ti ti-plus"></i> Thêm khách LC</button>
+      </div>
     </div>
     <div id="lc-customer-cards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px"></div>
   </div>
@@ -97,6 +100,27 @@
   </div>
 </div>
 
+<!-- MODAL: Thêm khách LC (3.1.2) -->
+<div class="modal-backdrop" id="modal-lccust">
+  <div class="modal" style="max-width:440px">
+    <div class="modal-title">
+      Thêm khách LC
+      <span class="modal-close" onclick="closeModalById('modal-lccust')"><i class="ti ti-x"></i></span>
+    </div>
+    <form id="form-lccust">
+      <div class="form-group"><label class="form-label">Khách hàng (lấy từ tab Khách hàng) *</label>
+        <select class="form-select" id="flc-customer" required></select>
+      </div>
+      <div class="form-group"><label class="form-label">Tên hiển thị trên thẻ LC</label><input class="form-input" id="flc-key" placeholder="Để trống = dùng tên khách hàng"></div>
+      <div class="form-group"><label class="form-label">Màu thẻ</label><div id="flc-colors" style="display:flex;gap:8px;flex-wrap:wrap"></div></div>
+      <div class="form-footer">
+        <button type="button" class="btn" onclick="closeModalById('modal-lccust')">Hủy</button>
+        <button type="submit" class="btn btn-primary"><i class="ti ti-check"></i> Lưu</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- MODAL: Đăng nhập -->
 <div class="modal-backdrop" id="modal-login">
   <div class="modal" style="max-width:360px">
@@ -118,20 +142,17 @@ import { db } from "./js/firebase-config.js";
 import { isAdmin, isLoggedIn, logout, onAuthChange } from "./js/auth.js";
 import { initTopbar } from "./js/topbar.js";
 initTopbar("lc");
-import { showToast, openModal, closeModal, formatDate } from "./js/utils.js";
+import { showToast, openModal, closeModal, formatDate, DEFAULT_LC_CUSTOMERS } from "./js/utils.js";
 import {
-  collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy
+  collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy, setDoc, getDocs
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 window.closeModalById = closeModal;
 
-// 4 khách LC cố định + màu + link khách hàng
-const LC_CUSTOMERS = [
-  { key:"MITSUWA",   color:"#E15554", linkedCustomer:"MITSUWA" },
-  { key:"SANMARINO", color:"#3BB273", linkedCustomer:"SANMARINO" },
-  { key:"NPT",       color:"#4D9DE0", linkedCustomer:"HEMD (OGITA)" },
-  { key:"ACROS",     color:"#E1A731", linkedCustomer:"ACROS" },
-];
+// Khách LC: lưu ở settings/lcCustomers (3.1.2). Chưa có thì dùng 4 khách mặc định.
+let LC_CUSTOMERS = DEFAULT_LC_CUSTOMERS.map(x => ({ ...x }));
+const LC_COLORS = ["#8E6CC9","#E15554","#3BB273","#4D9DE0","#E1A731","#E07A5F","#2A9D8F","#6C757D"];
+const lcEsc = v => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 
 let allLC = [];        // tất cả LC
 let allShipments = []; // để tính INV
@@ -142,6 +163,7 @@ function updateAdminUI() {
   document.getElementById("admin-indicator").style.display = admin ? "flex" : "none";
   document.getElementById("login-label").textContent = admin ? "Đăng xuất" : "Đăng nhập";
   document.getElementById("btn-add-lc").style.display = (admin && currentLcKey) ? "flex" : "none";
+  document.getElementById("btn-add-lccust").style.display = admin ? "flex" : "none";
   renderCustomerCards();
   if (currentLcKey) renderHistory(currentLcKey);
 }
@@ -161,13 +183,17 @@ function renderCustomerCards() {
       const expired = eff.expiry && new Date(eff.expiry) < today;
       return !expired;
     });
-    return `<div class="shipment-card" style="cursor:pointer;border-top:4px solid ${lc.color}" onclick="openHistory('${lc.key}')">
+    const canDel = isAdmin() && count === 0;
+    return `<div class="shipment-card" style="cursor:pointer;border-top:4px solid ${lcEsc(lc.color)}" onclick="openHistory('${lcEsc(lc.key)}')">
       <div style="padding:16px">
-        <div style="font-size:17px;font-weight:600;color:${lc.color}">${lc.key}</div>
-        <div style="font-size:11px;color:var(--text-muted);margin-top:2px">Khách: ${lc.linkedCustomer}</div>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+          <div style="font-size:17px;font-weight:600;color:${lcEsc(lc.color)}">${lcEsc(lc.key)}</div>
+          ${canDel?`<button onclick="event.stopPropagation();deleteLcCustomer('${lcEsc(lc.key)}')" title="Xóa khách LC (chưa có LC nào)" style="border:none;background:none;cursor:pointer;color:var(--red-text);font-size:12px">✕ Xóa</button>`:""}
+        </div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:2px">Khách: ${lcEsc(lc.linkedCustomer)}</div>
         <div style="margin-top:10px;font-size:12px">
           <div>${count} LC trong lịch sử</div>
-          ${active?`<div style="margin-top:4px;color:var(--green-text)"><b>Đang hoạt động:</b> ${active.name}</div>`:`<div style="margin-top:4px;color:var(--text-muted)">Chưa có LC hoạt động</div>`}
+          ${active?`<div style="margin-top:4px;color:var(--green-text)"><b>Đang hoạt động:</b> ${lcEsc(active.name)}</div>`:`<div style="margin-top:4px;color:var(--text-muted)">Chưa có LC hoạt động</div>`}
         </div>
       </div>
     </div>`;
@@ -187,6 +213,55 @@ window.backToCustomers = function() {
   currentLcKey = null;
   document.getElementById("lc-history-view").style.display = "none";
   document.getElementById("lc-customers-view").style.display = "block";
+};
+
+// ---- Thêm / xóa khách LC (3.1.2) ----
+let flcColor = LC_COLORS[0];
+function renderLcColorPicker() {
+  document.getElementById("flc-colors").innerHTML = LC_COLORS.map(c =>
+    `<button type="button" onclick="pickLcColor('${c}')" aria-label="Màu ${c}" style="width:28px;height:28px;border-radius:50%;cursor:pointer;background:${c};border:${c===flcColor?"3px solid var(--text-primary,#222)":"2px solid transparent"}"></button>`).join("");
+}
+window.pickLcColor = function(c) { flcColor = c; renderLcColorPicker(); };
+window.openAddLcCustomer = async function() {
+  if (!isAdmin()) { showToast("Chỉ Admin mới thêm được khách LC."); return; }
+  document.getElementById("form-lccust").reset();
+  const sel = document.getElementById("flc-customer");
+  sel.innerHTML = `<option value="">Đang tải...</option>`;
+  const used = new Set(LC_CUSTOMERS.map(x => x.linkedCustomer));
+  flcColor = LC_COLORS.find(c => !LC_CUSTOMERS.some(x => x.color === c)) || LC_COLORS[0];
+  renderLcColorPicker();
+  openModal("modal-lccust");
+  try {
+    const snap = await getDocs(collection(db, "customers"));
+    const names = [...new Set(snap.docs.map(d => (d.data().name||"").trim()).filter(Boolean))]
+      .filter(n => !used.has(n)).sort((a,b) => a.localeCompare(b));
+    sel.innerHTML = `<option value="">— Chọn khách hàng —</option>` + names.map(n => `<option value="${lcEsc(n)}">${lcEsc(n)}</option>`).join("");
+  } catch(err) { sel.innerHTML = `<option value="">Lỗi tải khách hàng</option>`; showToast("Lỗi: " + err.message); }
+};
+document.getElementById("form-lccust").addEventListener("submit", async e => {
+  e.preventDefault();
+  const linkedCustomer = document.getElementById("flc-customer").value;
+  if (!linkedCustomer) { showToast("Chọn khách hàng trước."); return; }
+  const key = (document.getElementById("flc-key").value.trim() || linkedCustomer).toUpperCase().replace(/['"<>\\]/g, "");
+  if (!key) { showToast("Tên hiển thị không hợp lệ."); return; }
+  if (LC_CUSTOMERS.some(x => x.key === key)) { showToast(`Đã có khách LC tên "${key}".`); return; }
+  if (LC_CUSTOMERS.some(x => x.linkedCustomer === linkedCustomer)) { showToast("Khách hàng này đã có trong danh sách LC."); return; }
+  const list = [...LC_CUSTOMERS, { key, color: flcColor, linkedCustomer }];
+  try {
+    await setDoc(doc(db, "settings", "lcCustomers"), { list }, { merge: true });
+    closeModal("modal-lccust");
+    showToast(`Đã thêm khách LC "${key}".`);
+  } catch(err) { showToast("Lỗi: " + err.message); }
+});
+window.deleteLcCustomer = async function(key) {
+  if (!isAdmin()) return;
+  if (allLC.some(x => x.lcKey === key)) { showToast("Khách này đã có LC, không xóa được."); return; }
+  if (!confirm(`Xóa khách LC "${key}" khỏi danh sách?`)) return;
+  const list = LC_CUSTOMERS.filter(x => x.key !== key);
+  try {
+    await setDoc(doc(db, "settings", "lcCustomers"), { list }, { merge: true });
+    showToast(`Đã xóa khách LC "${key}".`);
+  } catch(err) { showToast("Lỗi: " + err.message); }
 };
 
 // Tính INV tự động cho 1 LC: các lô đã làm tờ khai (bước 8), khách = linkedCustomer, INV nằm trong [ngày phát hành, hạn LC]
@@ -460,9 +535,18 @@ window.deleteLC = async function(id) {
 };
 
 // Realtime (chỉ chạy khi đã đăng nhập)
-let _unsub1=null,_unsub2=null;
+let _unsub1=null,_unsub2=null,_unsub3=null;
 function startData() {
   if (_unsub1) return;
+  _unsub3 = onSnapshot(doc(db,"settings","lcCustomers"), snap => {
+    const list = snap.exists() ? snap.data().list : null;
+    LC_CUSTOMERS = (Array.isArray(list) && list.length) ? list : DEFAULT_LC_CUSTOMERS.map(x => ({ ...x }));
+    renderCustomerCards();
+    if (currentLcKey) {
+      if (LC_CUSTOMERS.some(x => x.key === currentLcKey)) renderHistory(currentLcKey);
+      else backToCustomers();
+    }
+  }, err => { console.warn("Firestore:", err.message); });
   _unsub1 = onSnapshot(query(collection(db,"shipments"), orderBy("createdAt","desc")), snap => {
     allShipments = snap.docs.map(d=>({id:d.id,...d.data()}));
     if (currentLcKey) renderHistory(currentLcKey);

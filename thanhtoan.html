@@ -22,36 +22,75 @@
 <script src="https://cdn.jsdelivr.net/npm/handsontable@13.1.0/dist/handsontable.full.min.js"></script>
 
 <style>
-  .handsontable { font-size: 10.5px; font-family: inherit; }
-  .handsontable th { font-weight: 500; background: #f1efea; color: #1a1a1a; font-size: 10px; }
+  /* 4.0: màu ô theo Rêu, có bản tối. Chữ bảng giữ 10.5px như Định mức. */
+  :root { --tt-ro:#FAFBF9; --tt-ed:#FFFFFF; --tt-lk:#E7EAE4; --tt-lkx:#6C756E; --tt-wt:#FFF4DE; --tt-pd:#E4F1EC; --tt-np:#EFEEE8; --tt-npx:#8E8C82; --tt-grp:#E9F1EB; }
+  html[data-theme="dark"] { --tt-ro:#141C17; --tt-ed:#223027; --tt-lk:#1A221D; --tt-lkx:#8E9C93; --tt-wt:#3A2C14; --tt-pd:#173229; --tt-np:#1C211D; --tt-npx:#8E9C93; --tt-grp:#1E3A2B; }
+  .handsontable { font-size: 10.5px; font-family: inherit; font-variant-numeric: tabular-nums; }
+  html.ui4 .handsontable th { font-weight: 600; background: var(--band); color: var(--muted); font-size: 10.5px; text-align:left; }
+  html.ui4 .handsontable thead tr:first-child th.tt-gh { background: var(--tt-grp); color: var(--pri); text-align:center; }
   /* Ô 1 dòng, chiều cao cố định. KHÔNG đóng băng cột — hai khung vẽ riêng sẽ lệch tích lũy. */
   .handsontable td, .handsontable th {
-    padding: 1px 4px; line-height: 17px; height: 19px;
+    padding: 1px 4px; line-height: 18px; height: 20px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .tt-ro   { background: #faf9f6 !important; color: #7a7a75 !important; }
-  .tt-edit { background: #ffffff !important; color: #1a1a1a !important; }
-  .tt-lock { background: #E4E2DA !important; color: #8a887f !important; }
-  .tt-wait { background: #FAEEDA !important; }
-  .tt-paid { background: #E8F2DE !important; }
-  .tt-nopay{ background: #EFEDE6 !important; color: #8a887f !important; }
-  .tt-unlk { box-shadow: inset 2px 0 0 #A32D2D; }
+  .handsontable td { border-color: var(--track) !important; }
+  .tt-ro   { background: var(--tt-ro) !important; color: var(--muted) !important; }
+  .tt-edit { background: var(--tt-ed) !important; color: var(--ink) !important; }
+  .tt-lock { background: var(--tt-lk) !important; color: var(--tt-lkx) !important; }
+  .tt-wait { background: var(--tt-wt) !important; }
+  .tt-paid { background: var(--tt-pd) !important; }
+  .tt-nopay{ background: var(--tt-np) !important; color: var(--tt-npx) !important; }
+  .tt-unlk { box-shadow: inset 3px 0 0 var(--today); }
+  /* Ô nâng hạ khi KHÔNG phải Cát Lái: gạch chéo, không nhập được */
+  .tt-nhoff { background: repeating-linear-gradient(135deg, var(--tt-ro) 0 5px, var(--line) 5px 6px) !important; color: transparent !important; }
+  .tt-chip { display:inline-flex; align-items:center; gap:3px; padding:0 7px; border-radius:5px; font-size:10.5px; font-weight:500; line-height:16px; cursor:pointer; white-space:nowrap; }
+  .tt-chip.draft  { border:1px solid var(--line2); color:var(--muted); background:var(--surface); }
+  .tt-chip.waiting{ background:var(--warn); color:var(--on-pri, #fff); }
+  .tt-chip.paid   { background:var(--done); color:var(--on-pri, #fff); }
+  .tt-chip.nopay  { border:1px solid var(--line); color:var(--faint); }
+  .tt-ct i { color: var(--faint); margin-right: 3px; }
 
-  .tt-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
-  .tt-tab { font-size:12.5px; padding:4px 12px; border-radius:var(--radius-md); cursor:pointer;
-            color:var(--text-muted); border:0.5px solid transparent; user-select:none; }
-  .tt-tab.on { background:var(--bg-card); border-color:var(--border-md); color:var(--text); font-weight:500; }
-  .tt-note { background:var(--amber-bg); border:0.5px solid var(--amber-border); border-radius:var(--radius-md);
-             padding:8px 12px; font-size:12.5px; color:var(--amber-text); margin-bottom:10px; }
-  .tt-alert{ background:var(--red-bg); border:0.5px solid var(--red-border); border-radius:var(--radius-md);
-             padding:9px 12px; font-size:12.5px; color:var(--red-text); margin-bottom:10px;
-             display:flex; align-items:flex-start; gap:10px; }
-  #tt-grid { border:0.5px solid var(--border-md); border-radius:var(--radius-md); overflow:hidden; }
+  .tt-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  .tt-head h1 { font-size:20px; font-weight:600; margin:0; color:var(--ink); }
+  .tt-seg { display:inline-flex; background:var(--band); border:1px solid var(--line); border-radius:10px; padding:3px; gap:2px; }
+  .tt-tab { border:0; background:none; font:inherit; font-size:13px; color:var(--muted); padding:5px 12px; border-radius:7px; cursor:pointer; display:inline-flex; gap:6px; align-items:center; }
+  .tt-tab.on { background:var(--surface); color:var(--ink); font-weight:600; box-shadow:0 1px 2px rgba(23,34,27,.08); }
+  .tt-tab:focus-visible { outline:2px solid var(--pri); outline-offset:1px; }
+  .tt-tab em { font-style:normal; font-size:12px; font-weight:500; color:var(--pri); background:var(--soft); border-radius:9px; padding:0 6px; }
+  .tt-from { font-size:12px; color:var(--muted); border:1px solid var(--line); border-radius:14px; padding:2px 10px; background:var(--surface); }
+  .tt-srch { display:flex; align-items:center; gap:6px; height:36px; padding:0 10px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--muted); width:210px; }
+  .tt-srch:focus-within { border-color:var(--pri); box-shadow:0 0 0 3px var(--soft); }
+  .tt-srch input { border:0; outline:0; background:none; font:inherit; font-size:13px; color:var(--ink); flex:1; min-width:0; }
+  .tt-dirty { font-size:12px; color:var(--warn); display:inline-flex; align-items:center; gap:4px; }
+  .tt-save kbd { font:500 11px 'Be Vietnam Pro',sans-serif; color:inherit; background:rgba(255,255,255,.18); border-radius:4px; padding:1px 5px; margin-left:4px; }
+  .tt-kp { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:12px; }
+  .tt-kp > * { display:flex; flex-direction:column; align-items:flex-start; gap:1px; text-align:left; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:10px 14px; font:inherit; color:var(--ink); }
+  .tt-kp button { cursor:pointer; transition:border-color .15s, box-shadow .15s; }
+  .tt-kp button:hover { border-color:var(--faint); }
+  .tt-kp button[aria-pressed="true"] { border-color:var(--pri); box-shadow:0 0 0 1px var(--pri) inset; }
+  .tt-kp button:focus-visible { outline:2px solid var(--pri); outline-offset:2px; }
+  .tt-kp b { font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .tt-kp span { font-size:12px; color:var(--muted); } .tt-kp small { font-size:12px; color:var(--muted); }
+  .tt-kp .w b { color:var(--warn); } .tt-kp .ok b { color:var(--done); } .tt-kp .neg b { color:var(--today); }
+  .tt-note { background:var(--warnbg); border-radius:10px; padding:8px 12px; font-size:12.5px; color:var(--warn); margin-bottom:10px; }
+  .tt-alert{ background:var(--todaybg); border-radius:10px; padding:9px 12px; font-size:12.5px; color:var(--today); margin-bottom:10px; display:flex; align-items:flex-start; gap:10px; }
+  .tt-alert b { font-weight:600; }
+  .tt-alert small { display:block; color:var(--muted); font-size:12px; }
+  #tt-grid { border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--surface); }
+  .tt-legend { display:flex; gap:16px; flex-wrap:wrap; margin-top:10px; font-size:12px; color:var(--muted); }
+  .tt-legend > span { display:inline-flex; align-items:center; gap:6px; }
+  .tt-sw { display:inline-block; width:12px; height:12px; border-radius:3px; border:1px solid var(--line); }
+  .tt-empty { color:var(--muted); font-size:13px; padding:40px; text-align:center; }
   .layout { max-width: none !important; }
-  .tt-mi { display:flex; align-items:center; gap:8px; padding:6px 11px; cursor:pointer; font-size:12.5px; }
-  .tt-mi:hover { background: var(--bg-secondary); }
-  .tt-mi.off { color: var(--text-hint); cursor:not-allowed; }
-  .tt-why { padding:0 11px 6px 30px; font-size:10.5px; color:var(--red-text); line-height:1.4; }
+  html.ui4 .container.tt-page { max-width:none; }
+  .tt-mi { display:flex; align-items:center; gap:8px; padding:0 11px; height:32px; cursor:pointer; font-size:13px; border-radius:7px; color:var(--ink); }
+  .tt-mi:hover { background: var(--hover); }
+  .tt-mi.off { color: var(--faint); cursor:not-allowed; }
+  .tt-mi.off:hover { background:none; }
+  .tt-why { padding:0 11px 6px 32px; font-size:12px; color:var(--today); line-height:1.4; }
+  .tt-prev { font-size:12px; color:var(--ink); background:var(--band); border:1px dashed var(--line2); border-radius:8px; padding:8px 10px; overflow-wrap:anywhere; }
+  @media (max-width:1100px) { .tt-kp { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media (max-width:640px) { .tt-save kbd { display:none; } .tt-srch { width:100%; } }
 </style>
 <link rel="stylesheet" href="css/ui4.css">
 </head>
@@ -59,41 +98,43 @@
 
 <div id="topbar"></div>
 
-<div class="container">
+<div class="container tt-page">
 
-  <div class="tt-bar">
-    <span style="font-size:15px;font-weight:500"><i class="ti ti-cash"></i> Thanh toán</span>
-    <span class="tt-tab on" data-tab="1">Thanh toán chi phí</span>
-    <span class="tt-tab" data-tab="2">Thanh lý + Nâng hạ</span>
-    <span class="tt-tab" data-tab="3">Phí CO</span>
-    <span id="tt-from" class="badge" style="display:none;background:var(--bg-secondary);color:var(--text-muted)"></span>
-    <span id="tt-balance" class="badge" style="display:none;background:var(--green-bg);color:var(--green-text)"></span>
+  <div class="tt-head">
+    <h1>Thanh toán</h1>
+    <span class="tt-seg" role="tablist" aria-label="Loại thanh toán">
+      <button type="button" class="tt-tab on" role="tab" aria-selected="true" data-tab="1">Thanh toán chi phí</button>
+      <button type="button" class="tt-tab" role="tab" aria-selected="false" data-tab="2">Thanh lý + Nâng hạ</button>
+      <button type="button" class="tt-tab" role="tab" aria-selected="false" data-tab="3">Phí CO</button>
+    </span>
+    <span id="tt-from" class="tt-from" style="display:none"></span>
     <span style="flex:1"></span>
-    <input class="form-input" id="tt-search" placeholder="Tìm số INV hoặc số tờ khai"
-           style="width:210px;height:30px;font-size:12.5px">
-    <span id="tt-dirty" style="display:none;font-size:12px;color:var(--red-text)"><i class="ti ti-point-filled"></i> Chưa lưu</span>
-    <button class="btn btn-sm" id="tt-settings" style="display:none"><i class="ti ti-settings"></i> Cài đặt</button>
-    <button class="btn btn-sm" id="tt-excel"><i class="ti ti-download"></i> Tải Excel</button>
-    <button class="btn btn-sm" id="tt-reload"><i class="ti ti-refresh"></i> Tải lại</button>
-    <button class="btn btn-primary btn-sm" id="tt-save"><i class="ti ti-device-floppy"></i> Lưu</button>
+    <label class="tt-srch"><i class="ti ti-search"></i><input id="tt-search" placeholder="Tìm số INV hoặc số tờ khai" aria-label="Tìm số INV hoặc số tờ khai"></label>
+    <span id="tt-dirty" class="tt-dirty" style="display:none"><i class="ti ti-point-filled"></i> Chưa lưu</span>
+    <button class="btn" id="tt-settings" style="display:none" title="Cài đặt" aria-label="Cài đặt"><i class="ti ti-settings"></i></button>
+    <button class="btn" id="tt-excel" title="Tải toàn bộ dữ liệu ra Excel"><i class="ti ti-download"></i> Excel</button>
+    <button class="btn" id="tt-reload" title="Tải lại" aria-label="Tải lại"><i class="ti ti-refresh"></i></button>
+    <button class="btn btn-primary tt-save" id="tt-save"><i class="ti ti-device-floppy"></i> Lưu <kbd>Ctrl S</kbd></button>
   </div>
 
   <div class="tt-alert" id="tt-alert" style="display:none"></div>
+  <div class="tt-kp" id="tt-kp"></div>
   <div class="tt-note" id="tt-info" style="display:none"></div>
 
   <div id="tt-grid" style="min-height:120px"></div>
 
-  <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--text-muted)">
-    <span><span style="display:inline-block;width:10px;height:10px;background:#faf9f6;border:0.5px solid var(--border-md);vertical-align:-1px"></span> Lấy từ lô hàng · khóa</span>
-    <span><span style="display:inline-block;width:10px;height:10px;background:#fff;border:0.5px solid var(--border-md);vertical-align:-1px"></span> Nhập được</span>
-    <span><span style="display:inline-block;width:10px;height:10px;background:#FAEEDA;border:0.5px solid var(--amber-border);vertical-align:-1px"></span> Chờ TT</span>
-    <span><span style="display:inline-block;width:10px;height:10px;background:#E8F2DE;border:0.5px solid var(--green-border);vertical-align:-1px"></span> Đã TT</span>
-    <span><span style="display:inline-block;width:10px;height:10px;background:#EFEDE6;border:0.5px solid var(--border-md);vertical-align:-1px"></span> Không TT</span>
+  <div class="tt-legend">
+    <span><span class="tt-sw" style="background:var(--tt-ro)"></span> Lấy từ lô hàng, khóa</span>
+    <span><span class="tt-sw" style="background:var(--tt-ed)"></span> Nhập được</span>
+    <span><span class="tt-sw" style="background:var(--tt-wt)"></span> Chờ TT</span>
+    <span><span class="tt-sw" style="background:var(--tt-pd)"></span> Đã TT (khóa, trừ Số hóa đơn)</span>
+    <span><span class="tt-sw" style="background:var(--tt-np)"></span> Không TT</span>
+    <span id="tt-lg-copy"><i class="ti ti-mouse"></i> Chuột phải vào dòng: Nhân đôi dòng (thêm bill)</span>
   </div>
 </div>
 
 <div class="modal-backdrop" id="modal-tt-settings">
-  <div class="modal" style="max-width:520px">
+  <div class="modal" style="max-width:600px">
     <div class="modal-title">Cài đặt trang Thanh toán
       <span class="modal-close" onclick="closeModalById('modal-tt-settings')"><i class="ti ti-x"></i></span>
     </div>
@@ -107,7 +148,8 @@
 import { db } from "./js/firebase-config.js";
 import { isAdmin, isLoggedIn, canPay, onAuthChange, logout, nickname, currentUser } from "./js/auth.js";
 import { initTopbar } from "./js/topbar.js";
-import { showToast, openModal, closeModal, pdfFileName } from "./js/utils.js";
+import { showToast, openModal, closeModal, pdfFileName, uiConfirm, uiAlert, enableModalKeys } from "./js/utils.js";
+enableModalKeys();
 import { collection, getDocs, doc, getDoc, setDoc, updateDoc, writeBatch }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
@@ -141,6 +183,7 @@ const STATUS = {
 let allShipments = [], fwdList = [], cfg = { ...DEFAULTS };
 let docs = {};              // { docId: dữ liệu đã lưu trên Firestore }
 let rows = [], hot = null, tab = "1", loaded = false;
+let FIL = "all";            // 4.0: ô tổng quan đang lọc (theo tab)
 const dirty = new Set();    // docId có thay đổi chưa lưu
 
 /* ================= TIỆN ÍCH ================= */
@@ -150,7 +193,7 @@ const S = v => String(v == null ? "" : v).trim();
 const MONEY = v => { const t = String(v == null ? "" : v).replace(/[^0-9-]/g, ""); return (t === "" || t === "-") ? "" : parseInt(t, 10); };
 const MONEY_COLS = { "1":["amount"], "2":["feeClear","feeLoad","feeOther","cashIn","nhAmount"], "3":["coFee"] };
 const N = v => { const n = parseFloat(S(v).replace(/[, ]/g,"")); return isNaN(n) ? null : n; };
-const ddmm = iso => { const p = S(iso).split("-"); return p.length===3 ? `${p[2]}-${p[1]}` : S(iso); };
+const ddmm = iso => { const p = S(iso).split("-"); return p.length===3 ? `${p[2]}/${p[1]}` : S(iso); };
 const todayISO = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 const shipDateOf = s => s.stuffingDate || s.shipDate || s.etd || "";
 const slug = t => S(t).toUpperCase().replace(/[^A-Z0-9]+/g,"-").replace(/^-|-$/g,"") || "X";
@@ -193,35 +236,42 @@ async function loadAll() {
    Dòng CHƯA có document = dòng ảo, trạng thái Nháp. Chỉ khi người dùng nhập và bấm Lưu
    thì mới sinh document. Nhờ vậy mở trang không hề ghi gì vào database, và lô nào bị gỡ
    tick bước 8 khi chưa nhập gì thì dòng tự biến mất. */
-function rebuild() {
-  const q = S(document.getElementById("tt-search").value).toUpperCase();
+// Dựng dòng của 1 tab (t). Trang đang hiện tab nào thì rows = rowsFor(tab).
+function rowsFor(t, q = "") {
   const from = S(cfg.startDate);
   const list = allShipments
     .filter(s => !from || S(shipDateOf(s)) >= from)
     .filter(s => !q || S(s.invoiceNo).toUpperCase().includes(q) || S(s.tkhq).includes(q))
     .sort((a,b) => S(shipDateOf(b)).localeCompare(S(shipDateOf(a))));   // mới nhất lên trước
 
-  rows = [];
+  let out = [];
   list.forEach(s => {
     const base = { _sid:s.id, invoiceNo:S(s.invoiceNo), tkhq:S(s.tkhq) };
-    if (tab === "1") {
+    if (t === "1") {
       // Dòng gốc + các dòng đã copy (bill thứ 2, thứ 3...)
       const ids = Object.keys(docs).filter(id => id.startsWith(`${s.id}__p`)).sort();
       const seqs = ids.length ? ids.map(id => +id.split("__p")[1]).sort((a,b)=>a-b) : [0];
       if (!seqs.includes(0)) seqs.unshift(0);
-      seqs.forEach(n => rows.push(mkRow(`${s.id}__p${n}`, { ...base, _seq:n })));
-    } else if (tab === "2") {
-      rows.push(mkRow(`${s.id}__l`, base));
+      seqs.forEach(n => out.push(mkRow(`${s.id}__p${n}`, { ...base, _seq:n }, t)));
+    } else if (t === "2") {
+      out.push(mkRow(`${s.id}__l`, base, t));
     } else {
-      coFormsOf(s).forEach(f => rows.push(mkRow(`${s.id}__co_${slug(f)}`, { ...base, coForm:f })));
+      coFormsOf(s).forEach(f => out.push(mkRow(`${s.id}__co_${slug(f)}`, { ...base, coForm:f }, t)));
     }
   });
-  if (rows.length > ROW_LIMIT) rows = rows.slice(0, ROW_LIMIT);
+  if (out.length > ROW_LIMIT) out = out.slice(0, ROW_LIMIT);
+  return out;
+}
+function rebuild() {
+  const q = S(document.getElementById("tt-search").value).toUpperCase();
+  rows = rowsFor(tab, q);
   renderGrid();
   updateHeader();
 }
 
-function mkRow(id, base) {
+const curTab = () => tab;
+function mkRow(id, base, t) {
+  const tab = t || curTab();
   const d = docs[id] || {};
   const r = { _id:id, ...base, status: d.status || "draft",
               _unlockAt: d.unlockAt || "", _unlockBy: d.unlockBy || "", _seen: d.unlockSeen || [] };
@@ -268,9 +318,9 @@ const COLS = {
     { data:"lookup",   title:"Mã tra cứu",   width:116 },
     { data:"link",     title:"Đường link",   width:150 },
     { data:"_status",  title:"Tình trạng",   width:100, readOnly:true },
-    { data:"note",     title:"Ghi chú",      width:112 },
     { data:"invoiceNo",title:"Số INV",       width:104, readOnly:true },
     { data:"taxCode",  title:"Mã số thuế",   width: 94 },
+    { data:"note",     title:"Ghi chú",      width:112 },   // 4.0: Ghi chú ra cuối (cả file Excel)
   ],
   "2": [
     { data:"invoiceNo",title:"Số INV",       width:110, readOnly:true },
@@ -307,7 +357,7 @@ function renderGrid() {
   const el = document.getElementById("tt-grid");
   if (hot) { hot.destroy(); hot = null; }
   if (!rows.length) {
-    el.innerHTML = `<p style="color:var(--text-muted);font-size:13px;padding:16px">Chưa có lô nào có Số tờ khai và đã tick bước 8.</p>`;
+    el.innerHTML = `<p class="tt-empty">Chưa có lô nào có Số tờ khai và đã tick bước 8.</p>`;
     return;
   }
   el.innerHTML = "";
@@ -318,8 +368,18 @@ function renderGrid() {
     data: rows,
     columns: cols,
     colHeaders: COLS[tab].map(c => c.title),
+    // Tab 2: tiêu đề 2 tầng Thanh lý | Nâng hạ
+    nestedHeaders: tab === "2" ? [
+      [{ label:"Thanh lý", colspan:8 }, "", { label:"Nâng hạ (chỉ khi hạ cont ở Cát Lái)", colspan:6 }],
+      COLS["2"].map(c => c.title),
+    ] : undefined,
+    afterGetColHeader(col, TH, level) {
+      TH.classList.toggle("tt-gh", tab === "2" && level === 0 && col >= 0 && col !== 8);
+    },
+    hiddenRows: { rows: [], indicators: false },
     rowHeaders: false,
-    height: Math.max(300, window.innerHeight - 250),
+    columnHeaderHeight: 26,
+    height: gridHeight(),
     width: "100%",
     stretchH: "none",
     rowHeights: 21,
@@ -344,17 +404,20 @@ function renderGrid() {
         // Khối nâng hạ chỉ mở khi hạ cont ở Cát Lái
         if (NH_COLS.includes(key)) editable = admin && r.place === NANG_HA_PLACE;
       }
+      const nhOff = tab === "2" && NH_COLS.includes(key) && r.place !== NANG_HA_PLACE;
       if (tab === "3" && key !== "noCO" && r.noCO) editable = false;
 
       p.readOnly = !editable;
       p.className = (editable ? "tt-edit" : (locked ? "tt-lock" : "tt-ro"))
                   + (STATUS[r.status]?.cls ? " " + STATUS[r.status].cls : "")
                   + (r._unlockAt && !r._seen.includes(currentUser()?.uid) ? " tt-unlk" : "")
-                  + (COLS[tab][col]?.className ? " " + COLS[tab][col].className : "");
+                  + (COLS[tab][col]?.className ? " " + COLS[tab][col].className : "")
+                  + (nhOff ? " tt-nhoff" : "");
       if ((MONEY_COLS[tab] || []).includes(key)) p.renderer = moneyRenderer;
       if (key === "_status")  p.renderer = statusRenderer;
       if (key === "_content") p.renderer = contentRenderer;
       if (key === "_stt")     p.renderer = sttRenderer;
+      if (key === "paidDate") p.renderer = dateRenderer;
       return p;
     },
 
@@ -402,6 +465,27 @@ function renderGrid() {
       if (k === "_content" && rows[coords.row]) copyText(transferText(rows[coords.row]));
     },
   });
+  applyFilter();
+}
+function gridHeight() { return Math.max(300, window.innerHeight - 330); }
+
+/* ================= 4.0: LỌC THEO Ô TỔNG QUAN ================= */
+function rowMatches(r) {
+  if (FIL === "all") return true;
+  if (tab === "1") return r.status === FIL;
+  if (tab === "2") return FIL === "nopl" ? !S(r.place) : true;
+  return FIL === "todo" ? (!r.noCO && !S(r.receipt)) : true;
+}
+function applyFilter() {
+  if (!hot) return;
+  const pl = hot.getPlugin("hiddenRows");
+  pl.showRows(pl.getHiddenRows());
+  const hide = []; rows.forEach((r, i) => { if (!rowMatches(r)) hide.push(i); });
+  if (hide.length) pl.hideRows(hide);
+  hot.render();
+  document.getElementById("tt-empty-f")?.remove();
+  if (rows.length && hide.length === rows.length)
+    document.getElementById("tt-grid").insertAdjacentHTML("afterend", `<div id="tt-empty-f" class="tt-empty">Không có dòng nào ở mục này.</div>`);
 }
 
 async function copyText(t) {
@@ -413,7 +497,7 @@ async function copyText(t) {
     ta.value = t; ta.style.cssText = "position:fixed;left:-9999px";
     document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
     showToast("Đã copy nội dung chuyển khoản");
-  } catch (e) { alert("Không copy được. Nội dung:\n\n" + t); }
+  } catch (e) { uiAlert("Không copy được. Nội dung:\n\n" + t, { title: "Chưa chép được", tone: "amber" }); }
 }
 
 function moneyRenderer(inst, td, row, col, prop, value) {
@@ -422,11 +506,18 @@ function moneyRenderer(inst, td, row, col, prop, value) {
   td.innerText = n === "" ? "" : n.toLocaleString("en-US");
   td.style.textAlign = "right";
 }
+// Ngày TT lưu YYYY-MM-DD, hiện DD/MM/YYYY
+function dateRenderer(inst, td, row, col, prop, value) {
+  Handsontable.renderers.TextRenderer.apply(this, arguments);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(S(value));
+  if (m) td.innerText = `${m[3]}/${m[2]}/${m[1]}`;
+}
 function sttRenderer(inst, td, row) { td.className = "tt-ro"; td.innerText = row + 1; }
 function contentRenderer(inst, td, row) {
   const r = rows[row]; td.className = "tt-ro";
   const t = r ? transferText(r) : "";
-  td.innerText = t;
+  td.innerHTML = `<span class="tt-ct"><i class="ti ti-copy"></i></span>`;
+  td.appendChild(document.createTextNode(t));
   td.title = t + "\n\n(bấm vào ô này để copy)";
   td.style.cursor = "copy";
 }
@@ -434,7 +525,8 @@ function statusRenderer(inst, td, row) {
   const r = rows[row]; if (!r) return;
   const st = STATUS[r.status] || STATUS.draft;
   td.className = "tt-ro" + (st.cls ? " " + st.cls : "");
-  td.innerHTML = `<span style="padding:1px 7px;border-radius:4px;font-size:10px;cursor:pointer;${st.chip}">${st.label} &#9662;</span>`;
+  td.innerHTML = `<span class="tt-chip ${STATUS[r.status] ? r.status : "draft"}">${st.label} <i class="ti ti-chevron-down"></i></span>`;
+  td.title = "Bấm để đổi tình trạng";
 }
 
 /* ================= MENU ĐỔI TÌNH TRẠNG ================= */
@@ -459,7 +551,7 @@ function openStatusMenu(ev, r) {
 
   const m = document.createElement("div");
   m.id = "tt-status-menu";
-  m.style.cssText = "position:fixed;z-index:9999;background:var(--bg-card);border:0.5px solid var(--border);border-radius:var(--radius-md);box-shadow:0 6px 20px rgba(0,0,0,.2);min-width:210px;padding:3px 0";
+  m.style.cssText = "position:fixed;z-index:9999;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(14,21,17,.18);min-width:230px;padding:6px";
   m.innerHTML = items.map((it,i) =>
     `<div class="tt-mi ${it.ok?"":"off"}" data-i="${i}"><i class="ti ti-${it.ic}"></i>${it.tx}</div>` +
     (it.ok ? "" : `<div class="tt-why">${it.why}</div>`)).join("");
@@ -494,7 +586,7 @@ async function applyStatus(r, to) {
     docs[r._id] = { ...(docs[r._id]||{}), ...rowPayload(r), ...patch };
     hot.render(); updateHeader();
     showToast("Đã chuyển sang " + STATUS[to].label);
-  } catch (e) { alert("Không đổi được tình trạng: " + (e.message || e)); }
+  } catch (e) { uiAlert("Không đổi được tình trạng: " + (e.message || e), { title: "Lỗi" }); }
 }
 
 /* ================= LƯU ================= */
@@ -532,9 +624,9 @@ async function save() {
     dirty.clear(); updateHeader();
     showToast("Đã lưu!");
   } catch (e) {
-    alert("Lưu thất bại: " + (e.message || e) + "\n\nDữ liệu trên bảng vẫn còn, anh thử Lưu lại.");
+    await uiAlert("Lưu thất bại: " + (e.message || e) + "\n\nDữ liệu trên bảng vẫn còn, anh thử Lưu lại.", { title: "Chưa lưu được" });
   } finally {
-    btn.disabled = false; btn.innerHTML = `<i class="ti ti-device-floppy"></i> Lưu`;
+    btn.disabled = false; btn.innerHTML = `<i class="ti ti-device-floppy"></i> Lưu <kbd>Ctrl S</kbd>`;
   }
 }
 
@@ -551,24 +643,49 @@ function copyRow() {
   Object.assign(nr, { company:r.company, bank:r.bank, account:r.account, taxCode:r.taxCode, status:"draft" });
   rows.splice(sel[0] + 1, 0, nr);
   dirty.add(id);
-  hot.loadData(rows); hot.render(); updateHeader();
+  hot.loadData(rows); applyFilter(); updateHeader();
   showToast("Đã thêm dòng bill mới cho lô này.");
 }
 
 /* ================= THANH TRÊN + BANNER ================= */
 function updateHeader() {
   document.getElementById("tt-dirty").style.display = dirty.size ? "" : "none";
+  const fmtM = n => (Math.round(n) || 0).toLocaleString("en-US");
 
   const fr = document.getElementById("tt-from");
   if (S(cfg.startDate)) {
     fr.style.display = "";
-    fr.textContent = `Từ ${ddmm(cfg.startDate)}-${S(cfg.startDate).slice(0,4)} · ${rows.length} dòng`;
+    fr.textContent = `Từ ${ddmm(cfg.startDate)}/${S(cfg.startDate).slice(0,4)} · ${rows.length} dòng`;
     fr.title = "Lô xuất trước ngày này không hiện. Đổi trong Cài đặt.";
   } else fr.style.display = "none";
 
-  // Tiền còn lại: tính trên TOÀN BỘ document tab 2, không chỉ 60 dòng đang hiện. Âm vẫn hiện.
-  const bal = document.getElementById("tt-balance");
-  if (tab === "2") {
+  // Số dòng còn phải xử lý ở mỗi tab (nhãn nhỏ trên nút tab)
+  const q = S(document.getElementById("tt-search").value).toUpperCase();
+  const R = { "1": tab === "1" ? rows : rowsFor("1", q), "2": tab === "2" ? rows : rowsFor("2", q), "3": tab === "3" ? rows : rowsFor("3", q) };
+  const todo = {
+    "1": R["1"].filter(r => r.status !== "paid" && r.status !== "nopay").length,
+    "2": R["2"].filter(r => !S(r.place)).length,
+    "3": R["3"].filter(r => !r.noCO && !S(r.receipt)).length,
+  };
+  document.querySelectorAll(".tt-tab").forEach(t => {
+    t.querySelector("em")?.remove();
+    const n = todo[t.dataset.tab];
+    if (n) t.insertAdjacentHTML("beforeend", `<em title="Dòng còn phải xử lý">${n}</em>`);
+  });
+
+  // Ô tổng quan theo tab (bấm để lọc)
+  let K;
+  if (tab === "1") {
+    const st = k => rows.filter(r => r.status === k);
+    const sum = a => a.reduce((x, r) => x + (N(r.amount) || 0), 0);
+    const mon = todayISO().slice(0, 7);
+    const paidM = st("paid").filter(r => S(r.paidDate).startsWith(mon));
+    K = [["draft", st("draft").length, "Nháp", "Cần nhập số tiền và số bill", ""],
+         ["waiting", st("waiting").length, "Chờ thanh toán", fmtM(sum(st("waiting"))) + " đ", "w"],
+         ["paid", st("paid").length, "Đã thanh toán", `Tháng ${mon.slice(5)}: ${paidM.length} dòng · ${fmtM(sum(paidM))} đ`, "ok"],
+         ["nopay", st("nopay").length, "Không thanh toán", "", ""]];
+  } else if (tab === "2") {
+    // Tiền còn lại: tính trên TOÀN BỘ document tab 2, không chỉ 60 dòng đang hiện. Âm vẫn hiện.
     let inSum = 0, outSum = 0;
     Object.values(docs).forEach(d => {
       if (d.tab !== "2") return;
@@ -582,11 +699,20 @@ function updateHeader() {
               - ((N(d.feeClear)||0)+(N(d.feeLoad)||0)+(N(d.feeOther)||0));
     }});
     const left = inSum - outSum;
-    bal.style.display = "";
-    bal.textContent = `Tiền còn lại: ${left.toLocaleString("vi-VN")}`;
-    bal.style.background = left < 0 ? "var(--red-bg)" : "var(--green-bg)";
-    bal.style.color      = left < 0 ? "var(--red-text)" : "var(--green-text)";
-  } else bal.style.display = "none";
+    K = [[null, left.toLocaleString("vi-VN"), "Tiền mặt còn lại", "Tính trên toàn bộ dữ liệu, kể cả dòng chưa hiện", left < 0 ? "neg" : "ok"],
+         [null, inSum.toLocaleString("vi-VN"), "Tiền mặt đã nhập", "", ""],
+         [null, outSum.toLocaleString("vi-VN"), "Đã chi (thanh lý + bốc xếp + khác)", "", ""],
+         ["nopl", todo["2"], "Chưa chọn địa điểm", "", todo["2"] ? "w" : ""]];
+  } else {
+    K = [["todo", todo["3"], "Chưa có biên lai", "", todo["3"] ? "w" : ""],
+         [null, fmtM(rows.reduce((a, r) => a + (N(r.coFee) || 0), 0)), "Tổng phí CO (đ)", "Các dòng đang hiện", ""],
+         [null, rows.filter(r => r.noCO).length, "Không làm CO", "", ""],
+         [null, fmtM(N(cfg.coFee) || 0), "Phí CO mặc định", isAdmin() ? "Đổi trong Cài đặt" : "", ""]];
+  }
+  document.getElementById("tt-kp").innerHTML = K.map(([f, v, t, sub, c]) => f
+    ? `<button type="button" class="${c}" data-f="${f}" aria-pressed="${FIL === f}" title="Bấm để chỉ xem các dòng này, bấm lại để bỏ lọc"><b>${v}</b><span>${t}</span>${sub ? `<small>${sub}</small>` : ""}</button>`
+    : `<div class="${c}"><b>${v}</b><span>${t}</span>${sub ? `<small>${sub}</small>` : ""}</div>`).join("");
+  document.getElementById("tt-lg-copy").style.display = (tab === "1" && isAdmin()) ? "" : "none";
 
   // Banner: dòng bị admin gỡ khóa mà tài khoản thanh toán chưa xem. Admin không thấy banner.
   const box = document.getElementById("tt-alert");
@@ -595,10 +721,10 @@ function updateHeader() {
     const un = Object.values(docs).filter(d => d.unlockAt && !(d.unlockSeen||[]).includes(uid));
     if (un.length) {
       box.style.display = "";
-      box.innerHTML = `<div style="flex:1"><b style="font-weight:500">${un.length} dòng đã thanh toán bị gỡ khóa để sửa:</b> `
-        + un.slice(0,5).map(d => `${d.invoiceNo||"(chưa có INV)"} — ${(N(d.amount)||0).toLocaleString("vi-VN")} đ (${d.unlockBy||"?"})`).join(" · ")
+      box.innerHTML = `<i class="ti ti-lock-open" style="font-size:18px"></i><div style="flex:1"><b>${un.length} dòng đã thanh toán bị gỡ khóa để sửa:</b> `
+        + un.slice(0,5).map(d => `${d.invoiceNo||"(chưa có INV)"} · ${(N(d.amount)||0).toLocaleString("vi-VN")} đ (${d.unlockBy||"?"})`).join(" · ")
         + (un.length>5 ? ` … và ${un.length-5} dòng nữa` : "")
-        + `</div><span id="tt-alert-x" style="cursor:pointer;font-size:16px;line-height:1"><i class="ti ti-x"></i></span>`;
+        + `<small>Dòng bị gỡ khóa có vạch đỏ bên trái.</small></div><button type="button" id="tt-alert-x" class="btn btn-sm" aria-label="Đã xem, ẩn thông báo" title="Đã xem"><i class="ti ti-x"></i></button>`;
       document.getElementById("tt-alert-x").onclick = async () => {
         try {
           for (const d of un) {
@@ -614,6 +740,11 @@ function updateHeader() {
   }
   box.style.display = "none";
 }
+document.getElementById("tt-kp").addEventListener("click", e => {
+  const b = e.target.closest("[data-f]"); if (!b) return;
+  FIL = FIL === b.dataset.f ? "all" : b.dataset.f;
+  updateHeader(); applyFilter();
+});
 
 /* ================= TẢI EXCEL ================= */
 async function downloadExcel() {
@@ -650,29 +781,38 @@ async function downloadExcel() {
 /* ================= CÀI ĐẶT ================= */
 function openSettings() {
   document.getElementById("tt-settings-body").innerHTML = `
-    <div class="form-row">
+    <div class="u4-sec"><h3><i class="ti ti-building"></i> Bên trả tiền (nội dung chuyển khoản)</h3>
+    <div class="u4-g2">
       <div class="form-group"><label class="form-label">Tên công ty trả tiền</label>
         <input class="form-input" id="ts-name" value="${cfg.payerName}"></div>
       <div class="form-group"><label class="form-label">Mã số thuế</label>
         <input class="form-input" id="ts-tax" value="${cfg.payerTax}"></div>
     </div>
     <div class="form-group"><label class="form-label">Xem trước nội dung chuyển khoản</label>
-      <div style="font-size:12px;color:var(--text-muted);padding:6px 0" id="ts-prev"></div></div>
-    <div class="form-group"><label class="form-label">Chỉ hiện lô xuất từ ngày <span style="color:var(--text-muted);font-weight:400">(để trống = hiện hết)</span></label>
+      <div class="tt-prev" id="ts-prev"></div></div>
+    </div>
+    <div class="u4-sec"><h3><i class="ti ti-calendar"></i> Phạm vi hiện</h3>
+    <div class="form-group"><label class="form-label">Chỉ hiện lô xuất từ ngày <span style="color:var(--muted);font-weight:400">(để trống = hiện hết)</span></label>
       <input class="form-input" type="date" id="ts-from" value="${S(cfg.startDate)}"></div>
-    <div class="form-row">
+    </div>
+    <div class="u4-sec"><h3><i class="ti ti-truck-loading"></i> Nâng hạ Cát Lái</h3>
+    <div class="u4-g2">
       <div class="form-group"><label class="form-label">Tên chi phí nâng hạ (mặc định)</label>
         <input class="form-input" id="ts-nhname" value="${cfg.nhName}"></div>
       <div class="form-group"><label class="form-label">Link tra cứu nâng hạ</label>
         <input class="form-input" id="ts-nhlink" value="${cfg.nhLink}"></div>
     </div>
-    <div class="form-row">
+    </div>
+    <div class="u4-sec"><h3><i class="ti ti-file-certificate"></i> Phí CO</h3>
+    <div class="u4-g2">
       <div class="form-group"><label class="form-label">Phí CO mặc định</label>
         <input class="form-input" id="ts-cofee" value="${cfg.coFee}"></div>
       <div class="form-group"><label class="form-label">Link tra cứu phí CO</label>
         <input class="form-input" id="ts-colink" value="${cfg.coLink}"></div>
     </div>
+    </div>
     <div class="form-footer">
+      <span class="u4-kb">Ctrl+Enter: Lưu · Esc: Đóng</span>
       <button type="button" class="btn" onclick="closeModalById('modal-tt-settings')">Hủy</button>
       <button type="button" class="btn btn-primary" id="ts-save"><i class="ti ti-device-floppy"></i> Lưu</button>
     </div>`;
@@ -690,17 +830,18 @@ function openSettings() {
                  coLink:document.getElementById("ts-colink").value.trim() };
     try { await setDoc(doc(db,"settings","payment"), nc, { merge:true }); cfg = { ...cfg, ...nc };
           closeModal("modal-tt-settings"); rebuild(); showToast("Đã lưu cài đặt!"); }
-    catch (e) { alert("Không lưu được: " + (e.message||e)); }
+    catch (e) { uiAlert("Không lưu được: " + (e.message||e), { title: "Lỗi" }); }
   });
   openModal("modal-tt-settings");
 }
 
 /* ================= SỰ KIỆN ================= */
-document.querySelectorAll(".tt-tab").forEach(t => t.addEventListener("click", () => {
-  if (dirty.size && !confirm("Còn thay đổi chưa lưu. Đổi tab sẽ mất phần chưa lưu. Tiếp tục?")) return;
+document.querySelectorAll(".tt-tab").forEach(t => t.addEventListener("click", async () => {
+  if (t.dataset.tab === tab) return;
+  if (dirty.size && !await uiConfirm("Còn thay đổi chưa lưu. Đổi tab sẽ mất phần chưa lưu. Tiếp tục?", { title: "Đổi tab?", okText: "Đổi tab" })) return;
   dirty.clear();
-  document.querySelectorAll(".tt-tab").forEach(x => x.classList.toggle("on", x === t));
-  tab = t.dataset.tab; rebuild();
+  document.querySelectorAll(".tt-tab").forEach(x => { x.classList.toggle("on", x === t); x.setAttribute("aria-selected", String(x === t)); });
+  tab = t.dataset.tab; FIL = "all"; rebuild();
 }));
 let searchTimer = null;
 document.getElementById("tt-search").addEventListener("input", () => {
@@ -710,20 +851,29 @@ document.getElementById("tt-save").addEventListener("click", save);
 document.getElementById("tt-excel").addEventListener("click", downloadExcel);
 document.getElementById("tt-settings").addEventListener("click", openSettings);
 document.getElementById("tt-reload").addEventListener("click", async () => {
-  if (dirty.size && !confirm("Còn thay đổi chưa lưu. Tải lại sẽ mất phần chưa lưu. Tiếp tục?")) return;
+  if (dirty.size && !await uiConfirm("Còn thay đổi chưa lưu. Tải lại sẽ mất phần chưa lưu. Tiếp tục?", { title: "Tải lại?", okText: "Tải lại" })) return;
   dirty.clear(); await loadAll(); showToast("Đã tải lại.");
 });
 document.getElementById("btn-login-toggle")?.addEventListener("click", async () => {
   if (isLoggedIn()) { await logout(); location.href = "index.html"; } else location.href = "index.html";
 });
 window.addEventListener("beforeunload", e => { if (dirty.size) { e.preventDefault(); e.returnValue = ""; } });
-window.addEventListener("resize", () => { if (hot) hot.updateSettings({ height: Math.max(300, window.innerHeight - 250) }); });
+window.addEventListener("resize", () => { if (hot) hot.updateSettings({ height: gridHeight() }); });
+// 4.0: Ctrl+S = Lưu (không chạy khi đang mở cửa sổ Cài đặt)
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === "s" || e.key === "S")) {
+    e.preventDefault();
+    if (document.querySelector(".modal-backdrop.open, .ui-dlg-backdrop")) return;
+    if (hot) { const ed = hot.getActiveEditor(); if (ed && ed.isOpened()) ed.finishEditing(); }
+    if (!document.getElementById("tt-save").disabled) save();
+  }
+});
 
 /* ================= VÀO TRANG ================= */
 onAuthChange(async user => {
   if (!user) { location.href = "index.html"; return; }
   if (!isAdmin() && !canPay()) {
-    alert("Bạn không có quyền vào trang Thanh toán.");
+    await uiAlert("Bạn không có quyền vào trang Thanh toán.", { title: "Không có quyền" });
     location.href = "index.html"; return;
   }
   document.getElementById("tt-settings").style.display = isAdmin() ? "" : "none";
@@ -734,7 +884,7 @@ onAuthChange(async user => {
   }
   if (!loaded) {
     document.getElementById("tt-grid").innerHTML =
-      `<p style="color:var(--text-muted);font-size:13px;padding:16px">Đang tải dữ liệu...</p>`;
+      `<p class="tt-empty">Đang tải dữ liệu...</p>`;
     try { await loadAll(); }
     catch (e) { document.getElementById("tt-grid").innerHTML =
       `<p style="color:var(--red-text);font-size:13px;padding:16px">Không tải được dữ liệu: ${e.message || e}</p>`; }

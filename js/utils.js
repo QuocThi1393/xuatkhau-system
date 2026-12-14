@@ -362,3 +362,36 @@ export async function saveGuard(promise, okMsg) {
     return false;
   }
 }
+
+// 4.0: phím tắt cửa sổ cho các trang máy tính khác ngoài trang chính (Khách hàng, Forwarder, LC...)
+// Giống trang chính: Esc đóng cửa sổ trên cùng (đã sửa → hỏi trước), Ctrl+Enter bấm nút chính duy nhất.
+export function enableModalKeys() {
+  if (window.__kbdModals) return;
+  window.__kbdModals = true;
+  const top = () => { const l = [...document.querySelectorAll(".modal-backdrop.open")]; return l.length ? l[l.length - 1] : null; };
+  const mark = e => { const m = e.target.closest && e.target.closest(".modal-backdrop.open"); if (m) m.dataset.dirty = "1"; };
+  document.addEventListener("input", mark, true);
+  document.addEventListener("change", mark, true);
+  document.addEventListener("keydown", async e => {
+    if (document.querySelector(".ui-dlg-backdrop")) return;
+    const m = top();
+    if (!m || m.querySelector(".handsontable")) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (m.dataset.dirty) {
+        const v = await uiDialog({ title: "Đóng mà không lưu?", message: "Các thay đổi vừa nhập trong cửa sổ này sẽ mất.",
+          icon: "alert-triangle", tone: "amber",
+          buttons: [{ label: "Đóng, bỏ thay đổi", value: "close", cls: "btn-danger" }, { label: "Ở lại", value: null, cls: "btn-primary" }] });
+        if (v !== "close") return;
+      }
+      const x = m.querySelector(".modal-close");
+      if (x) x.click(); else closeModal(m.id);
+      delete m.dataset.dirty;
+    } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      const prim = [...m.querySelectorAll(".btn-primary")].filter(b => b.offsetParent !== null && !b.disabled);
+      if (prim.length !== 1) return;
+      e.preventDefault();
+      prim[0].click();
+    }
+  });
+}

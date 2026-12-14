@@ -24,58 +24,47 @@
 
 <div id="topbar"></div>
 
-<div class="container">
-  <!-- Danh sách 4 khách LC -->
-  <div id="lc-customers-view">
-    <div class="toolbar">
-      <div class="toolbar-left"><span style="font-size:15px;font-weight:500">Quản lý LC theo khách hàng</span></div>
-      <div class="toolbar-right">
-        <button class="btn btn-primary" id="btn-add-lccust" style="display:none" onclick="openAddLcCustomer()"><i class="ti ti-plus"></i> Thêm khách LC</button>
-      </div>
-    </div>
-    <div id="lc-customer-cards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px"></div>
+<div class="container kh-page">
+  <div class="kh-tb">
+    <h1>LC</h1>
+    <span class="kh-cnt">Theo dõi hạn mức LC theo khách</span>
+    <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="btn-add-lccust" style="display:none" onclick="openAddLcCustomer()"><i class="ti ti-plus"></i> Thêm khách LC</button>
+      <button class="btn btn-primary" id="btn-add-lc" style="display:none"><i class="ti ti-plus"></i> Thêm LC mới</button>
+    </span>
   </div>
-
-  <!-- Lịch sử LC của 1 khách -->
-  <div id="lc-history-view" style="display:none">
-    <div class="toolbar">
-      <div class="toolbar-left">
-        <button class="btn btn-sm" onclick="backToCustomers()"><i class="ti ti-arrow-left"></i> Quay lại</button>
-        <span id="lc-history-title" style="font-size:16px;font-weight:500"></span>
-      </div>
-      <div class="toolbar-right">
-        <button class="btn btn-primary" id="btn-add-lc" style="display:none"><i class="ti ti-plus"></i> Thêm LC mới</button>
-      </div>
-    </div>
-    <div id="lc-history-list"></div>
-  </div>
+  <!-- Thẻ khách LC -->
+  <div id="lc-customer-cards" class="lc-cards" role="tablist" aria-label="Khách LC"></div>
+  <!-- LC của khách đang chọn -->
+  <div id="lc-history-list"></div>
 </div>
 
 <!-- MODAL: Thêm/sửa LC -->
 <div class="modal-backdrop" id="modal-lc">
-  <div class="modal" style="max-width:560px">
+  <div class="modal" style="max-width:600px">
     <div class="modal-title">
       <span id="lc-modal-title">Thêm LC</span>
       <span class="modal-close" onclick="closeModalById('modal-lc')"><i class="ti ti-x"></i></span>
     </div>
     <form id="form-lc">
-      <div class="form-row">
-        <div class="form-group"><label class="form-label">Tên LC (Số LC) *</label><input class="form-input" id="fl-name" required></div>
+      <div class="u4-sec"><h3><i class="ti ti-credit-card"></i> Số LC và số tiền</h3>
+      <div class="u4-g2">
+        <div class="form-group"><label class="form-label">Tên LC (Số LC) <b class="rq">*</b></label><input class="form-input" id="fl-name" required></div>
         <div class="form-group" id="fl-amendname-wrap" style="display:none"><label class="form-label">Tên bản Amend</label><input class="form-input" id="fl-amendname" placeholder="Amend 1, Amend 2..."></div>
-      </div>
-      <div class="form-row">
         <div class="form-group"><label class="form-label">Ngày phát hành</label><input type="date" class="form-input" id="fl-issue"></div>
         <div class="form-group"><label class="form-label" id="fl-amount-label">Amount (USD) *</label><input type="number" step="any" class="form-input" id="fl-amount" required></div>
       </div>
-      <div class="form-row">
+      </div>
+      <div class="u4-sec"><h3><i class="ti ti-calendar-due"></i> Hạn</h3>
+      <div class="u4-g2">
         <div class="form-group"><label class="form-label">Hạn LC</label><input type="date" class="form-input" id="fl-expiry"></div>
         <div class="form-group"><label class="form-label">Hạn giao hàng (ETD)</label><input type="date" class="form-input" id="fl-shipdate"></div>
       </div>
       <div class="form-group"><label class="form-label">Ghi chú</label><textarea class="form-textarea" id="fl-note" rows="2"></textarea></div>
-      <div id="fl-hint" style="font-size:12px;color:var(--text-muted);background:var(--bg-secondary);padding:8px 12px;border-radius:var(--radius-md)">
-        💡 Thêm LC mới sẽ tự động chuyển LC cũ (đang hoạt động) thành "Đã kết thúc".
+      <div id="fl-hint" class="lc-hint"><i class="ti ti-info-circle"></i> Thêm LC mới sẽ tự chuyển LC cũ (đang hoạt động) thành "Đã kết thúc".</div>
       </div>
       <div class="form-footer">
+        <span class="u4-kb">Ctrl+Enter: Lưu · Esc: Đóng</span>
         <button type="button" class="btn" onclick="closeModalById('modal-lc')">Hủy</button>
         <button type="submit" class="btn btn-primary"><i class="ti ti-check"></i> Lưu</button>
       </div>
@@ -91,12 +80,13 @@
       <span class="modal-close" onclick="closeModalById('modal-addinv')"><i class="ti ti-x"></i></span>
     </div>
     <form id="form-addinv">
-      <div class="form-group"><label class="form-label">Số INV *</label><input class="form-input" id="fi-invno" required placeholder="858/26-NPT"></div>
-      <div class="form-row">
+      <div class="form-group"><label class="form-label">Số INV <b class="rq">*</b></label><input class="form-input" id="fi-invno" required placeholder="858/26-NPT"></div>
+      <div class="u4-g2">
         <div class="form-group"><label class="form-label">Ngày INV</label><input type="date" class="form-input" id="fi-date"></div>
-        <div class="form-group"><label class="form-label">Số tiền (USD) *</label><input type="number" step="any" class="form-input" id="fi-amount" required></div>
+        <div class="form-group"><label class="form-label">Số tiền (USD) <b class="rq">*</b></label><input type="number" step="any" class="form-input" id="fi-amount" required></div>
       </div>
       <div class="form-footer">
+        <span class="u4-kb">Ctrl+Enter: Thêm</span>
         <button type="button" class="btn" onclick="closeModalById('modal-addinv')">Hủy</button>
         <button type="submit" class="btn btn-primary"><i class="ti ti-check"></i> Thêm</button>
       </div>
@@ -145,7 +135,8 @@ import { db } from "./js/firebase-config.js";
 import { isAdmin, isLoggedIn, logout, onAuthChange } from "./js/auth.js";
 import { initTopbar } from "./js/topbar.js";
 initTopbar("lc");
-import { showToast, openModal, closeModal, formatDate, DEFAULT_LC_CUSTOMERS } from "./js/utils.js";
+import { showToast, openModal, closeModal, formatDate, DEFAULT_LC_CUSTOMERS, normName, uiConfirm, enableModalKeys } from "./js/utils.js";
+enableModalKeys();
 import {
   collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy, setDoc, getDocs
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
@@ -165,8 +156,7 @@ function updateAdminUI() {
   const admin = isAdmin();
   document.getElementById("admin-indicator").style.display = admin ? "flex" : "none";
   document.getElementById("login-label").textContent = admin ? "Đăng xuất" : "Đăng nhập";
-  document.getElementById("btn-add-lc").style.display = (admin && currentLcKey) ? "flex" : "none";
-  document.getElementById("btn-add-lccust").style.display = admin ? "flex" : "none";
+  document.getElementById("btn-add-lccust").style.display = admin ? "" : "none";
   renderCustomerCards();
   if (currentLcKey) renderHistory(currentLcKey);
 }
@@ -175,48 +165,81 @@ document.getElementById("btn-login-toggle").addEventListener("click", async () =
   else location.href = "index.html";   // Đăng nhập tại trang chủ
 });
 
+// ===== 4.0: số liệu dùng chung cho thẻ khách + chi tiết =====
+const fmtU = n => (Math.round((parseFloat(n)||0)*100)/100).toLocaleString("en-US",{minimumFractionDigits:2, maximumFractionDigits:2});
+const dmy = v => formatDate(v) || "—";
+const dm = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v||""); return m ? `${m[3]}/${m[2]}` : "—"; };
+const todayMid = () => { const t = new Date(); t.setHours(0,0,0,0); return t; };
+const daysTo = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso||""); if (!m) return null; return Math.round((new Date(+m[1], +m[2]-1, +m[3]) - todayMid()) / 864e5); };
+const SHIP_WARN_DAYS = 21;   // cảnh báo hạn giao còn ≤ 21 ngày
+function lcState(lc) {
+  const eff = getEffectiveLC(lc);
+  const expired = eff.expiry && new Date(eff.expiry) < todayMid();   // cùng cách so như bản cũ
+  const isEnded = lc.status === "ended" || expired;
+  const autoInvoices = getInvoicesForLC(lc).map(i=>({...i, manual:false}));
+  const manualInvoices = (lc.manualInvoices||[]).map((i,idx)=>({...i, manual:true, idx}));
+  const invoices = [...manualInvoices, ...autoInvoices];
+  const used = Math.round(invoices.reduce((a,i)=>a+(parseFloat(i.amount)||0), 0)*100)/100;
+  const total = eff.totalAmount;
+  const remaining = Math.round((total - used)*100)/100;
+  const pct = total > 0 ? Math.round(used / total * 100) : 0;
+  return { eff, expired, isEnded, invoices, used, total, remaining, pct };
+}
+const statusBadgeOf = (lc, st) => !st.isEnded
+  ? `<span class="lc-bd ok"><i class="ti ti-circle-check"></i> Đang hoạt động</span>`
+  : (st.expired && lc.status !== "ended" ? `<span class="lc-bd">Hết hạn ${dm(st.eff.expiry)}</span>` : `<span class="lc-bd">Đã kết thúc</span>`);
+
 function renderCustomerCards() {
   const box = document.getElementById("lc-customer-cards");
-  box.innerHTML = LC_CUSTOMERS.map(lc => {
-    const count = allLC.filter(x=>x.lcKey===lc.key).length;
-    const today = new Date(); today.setHours(0,0,0,0);
-    const active = allLC.find(x=>{
-      if (x.lcKey!==lc.key || x.status==="ended") return false;
-      const eff = getEffectiveLC(x);
-      const expired = eff.expiry && new Date(eff.expiry) < today;
-      return !expired;
-    });
+  if (!LC_CUSTOMERS.some(x => x.key === currentLcKey)) currentLcKey = LC_CUSTOMERS[0]?.key || null;
+  box.innerHTML = LC_CUSTOMERS.map(c => {
+    const mine = allLC.filter(x=>x.lcKey===c.key);
+    const count = mine.length;
+    const active = mine.filter(x => !lcState(x).isEnded).sort((a,b)=>(b.issueDate||"").localeCompare(a.issueDate||""))[0];
+    const st = active ? lcState(active) : null;
+    const left = st ? daysTo(st.eff.shipDate) : null;
+    const badge = !st ? `<span class="lc-bd">Chưa có LC</span>`
+      : (left != null && left <= SHIP_WARN_DAYS ? `<span class="lc-bd wn">${left < 0 ? "Quá hạn giao" : `Hạn giao còn ${left} ngày`}</span>` : `<span class="lc-bd ok">Đang hoạt động</span>`);
     const canDel = isAdmin() && count === 0;
-    return `<div class="shipment-card" style="cursor:pointer;border-top:4px solid ${lcEsc(lc.color)}" onclick="openHistory('${lcEsc(lc.key)}')">
-      <div style="padding:16px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-          <div style="font-size:17px;font-weight:600;color:${lcEsc(lc.color)}">${lcEsc(lc.key)}</div>
-          ${canDel?`<button onclick="event.stopPropagation();deleteLcCustomer('${lcEsc(lc.key)}')" title="Xóa khách LC (chưa có LC nào)" style="border:none;background:none;cursor:pointer;color:var(--red-text);font-size:12px">✕ Xóa</button>`:""}
-        </div>
-        <div style="font-size:11px;color:var(--text-muted);margin-top:2px">Khách: ${lcEsc(lc.linkedCustomer)}</div>
-        <div style="margin-top:10px;font-size:12px">
-          <div>${count} LC trong lịch sử</div>
-          ${active?`<div style="margin-top:4px;color:var(--green-text)"><b>Đang hoạt động:</b> ${lcEsc(active.name)}</div>`:`<div style="margin-top:4px;color:var(--text-muted)">Chưa có LC hoạt động</div>`}
-        </div>
-      </div>
+    const on = c.key === currentLcKey;
+    return `<div class="lc-cc${on ? " on" : ""}" role="tab" tabindex="0" aria-selected="${on}" data-key="${lcEsc(c.key)}" style="--lcc:${lcEsc(c.color)}">
+      <div class="t"><b>${lcEsc(c.key)}</b>${normName(c.linkedCustomer) !== normName(c.key) ? `<small>${lcEsc(c.linkedCustomer)}</small>` : ""}${badge}</div>
+      ${st ? `<div class="v"><b class="${st.remaining < 0 ? "neg" : ""}">${fmtU(st.remaining)}</b> USD còn lại</div>
+        <div class="bar"><i style="width:${Math.max(0, Math.min(100, st.pct))}%"></i></div>
+        <div class="s">Đã dùng ${st.pct}% · ${count} LC trong lịch sử</div>`
+      : `<div class="v"><b>—</b></div><div class="s">${count ? `${count} LC trong lịch sử, đều đã kết thúc` : "Chưa có LC nào"}${canDel ? ` · <button type="button" class="lc-lk red" onclick="event.stopPropagation();deleteLcCustomer('${lcEsc(c.key)}')">Xóa khách LC</button>` : ""}</div>`}
     </div>`;
   }).join("");
+  document.getElementById("btn-add-lc").style.display = (isAdmin() && currentLcKey) ? "" : "none";
 }
-
-window.openHistory = function(key) {
+function selectLcKey(key) {
+  if (!key || key === currentLcKey) return;
   currentLcKey = key;
-  document.getElementById("lc-customers-view").style.display = "none";
-  document.getElementById("lc-history-view").style.display = "block";
-  const lc = LC_CUSTOMERS.find(x=>x.key===key);
-  document.getElementById("lc-history-title").textContent = `Lịch sử LC — ${key} (${lc.linkedCustomer})`;
-  document.getElementById("btn-add-lc").style.display = isAdmin() ? "flex" : "none";
+  renderCustomerCards();
   renderHistory(key);
+}
+document.getElementById("lc-customer-cards").addEventListener("click", e => {
+  const c = e.target.closest(".lc-cc"); if (c) selectLcKey(c.dataset.key);
+});
+document.getElementById("lc-customer-cards").addEventListener("keydown", e => {
+  const c = e.target.closest(".lc-cc"); if (!c) return;
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectLcKey(c.dataset.key); }
+  else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+    const n = e.key === "ArrowRight" ? c.nextElementSibling : c.previousElementSibling;
+    if (n) { e.preventDefault(); selectLcKey(n.dataset.key); document.querySelector(`.lc-cc[data-key="${n.dataset.key}"]`)?.focus(); }
+  }
+});
+window.openHistory = selectLcKey;
+window.lcMore = function(e) {
+  e.stopPropagation();
+  const mn = e.currentTarget.nextElementSibling;
+  const show = mn.hidden;
+  document.querySelectorAll(".kh-mn").forEach(x => x.hidden = true);
+  mn.hidden = !show;
 };
-window.backToCustomers = function() {
-  currentLcKey = null;
-  document.getElementById("lc-history-view").style.display = "none";
-  document.getElementById("lc-customers-view").style.display = "block";
-};
+document.addEventListener("click", e => {
+  if (!e.target.closest(".kh-more")) document.querySelectorAll(".kh-mn").forEach(x => x.hidden = true);
+});
 
 // ---- Thêm / xóa khách LC (3.1.2) ----
 let flcColor = LC_COLORS[0];
@@ -259,7 +282,7 @@ document.getElementById("form-lccust").addEventListener("submit", async e => {
 window.deleteLcCustomer = async function(key) {
   if (!isAdmin()) return;
   if (allLC.some(x => x.lcKey === key)) { showToast("Khách này đã có LC, không xóa được."); return; }
-  if (!confirm(`Xóa khách LC "${key}" khỏi danh sách?`)) return;
+  if (!await uiConfirm(`Xóa khách LC "${key}" khỏi danh sách?`, { title: "Xóa khách LC?", danger: true, okText: "Xóa" })) return;
   const list = LC_CUSTOMERS.filter(x => x.key !== key);
   try {
     await setDoc(doc(db, "settings", "lcCustomers"), { list }, { merge: true });
@@ -298,97 +321,99 @@ function getEffectiveLC(lc) {
   return { totalAmount: Math.round(totalAmount*100)/100, expiry, shipDate };
 }
 
-function renderHistory(key) {
-  const list = allLC.filter(x=>x.lcKey===key).sort((a,b)=>(b.issueDate||"").localeCompare(a.issueDate||""));
-  const cont = document.getElementById("lc-history-list");
-  const admin = isAdmin();
-  if (!list.length) {
-    cont.innerHTML = `<div class="empty-state"><i class="ti ti-credit-card"></i><p>Chưa có LC nào</p></div>`;
-    return;
-  }
-  cont.innerHTML = list.map(lc => {
-    const autoInvoices = getInvoicesForLC(lc).map(i=>({...i, manual:false}));
-    const manualInvoices = (lc.manualInvoices||[]).map((i,idx)=>({...i, manual:true, idx}));
-    const invoices = [...manualInvoices, ...autoInvoices];
-    const usedAmount = invoices.reduce((a,i)=>a+(parseFloat(i.amount)||0), 0);
-    const eff = getEffectiveLC(lc);
-    const totalLC = eff.totalAmount;
-    const remaining = Math.round((totalLC - usedAmount)*100)/100;
-    const amends = lc.amendments || [];
-
-    // Trạng thái động: ended nếu (a) bị đánh dấu ended (do có LC mới) hoặc (b) quá hạn hiệu lực
-    const today = new Date(); today.setHours(0,0,0,0);
-    const expired = eff.expiry && new Date(eff.expiry) < today;
-    const isEnded = lc.status === "ended" || expired;
-    const statusBadge = !isEnded
-      ? `<span class="badge badge-green">Đang hoạt động</span>`
-      : (expired && lc.status!=="ended"
-          ? `<span class="badge badge-gray">Hết hạn (${formatDate(eff.expiry)})</span>`
-          : `<span class="badge badge-gray">Đã kết thúc</span>`);
-    const invRows = invoices.length ? invoices.map((i)=>`
-      <tr>
-        <td>${i.invoiceNo} ${i.manual?'<span style="font-size:9px;color:var(--blue-text)">(tay)</span>':''}</td>
-        <td>${formatDate(i.date)||"—"}</td>
-        <td style="text-align:right">${(parseFloat(i.amount)||0).toLocaleString(undefined,{minimumFractionDigits:2})}</td>
-        <td style="text-align:center;width:30px">${(i.manual && isAdmin())?`<button onclick="deleteManualInv('${lc.id}',${i.idx})" style="border:none;background:none;cursor:pointer;color:var(--red-text)">✕</button>`:''}</td>
-      </tr>
-    `).join("") : `<tr><td colspan="4" style="color:var(--text-muted);text-align:center">Chưa có INV nào</td></tr>`;
-
-    // Lịch sử amend
-    const amendHTML = amends.length ? `
-      <div style="margin-top:12px">
-        <div style="font-size:11px;font-weight:500;color:var(--text-muted);margin-bottom:4px">LỊCH SỬ TU CHỈNH (AMEND):</div>
-        <table class="data-table" style="font-size:11px">
-          <thead><tr><th>Bản</th><th>Ngày</th><th style="text-align:right">Tăng tiền</th><th>Hạn LC mới</th><th>Hạn giao mới</th><th>Ghi chú</th>${admin?'<th></th>':''}</tr></thead>
-          <tbody>
-            <tr style="background:var(--bg-secondary)"><td>Gốc</td><td>${formatDate(lc.issueDate)||"—"}</td><td style="text-align:right">${(parseFloat(lc.amount)||0).toLocaleString(undefined,{minimumFractionDigits:2})}</td><td>${formatDate(lc.expiry)||"—"}</td><td>${formatDate(lc.shipDate)||"—"}</td><td>${lc.note||""}</td>${admin?'<td></td>':''}</tr>
-            ${amends.map((a,ai)=>`<tr>
-              <td>${a.name||`Amend ${ai+1}`}</td>
-              <td>${formatDate(a.issueDate)||"—"}</td>
-              <td style="text-align:right;color:var(--green-text)">+${(parseFloat(a.addAmount)||0).toLocaleString(undefined,{minimumFractionDigits:2})}</td>
-              <td>${formatDate(a.expiry)||"—"}</td>
-              <td>${formatDate(a.shipDate)||"—"}</td>
-              <td>${a.note||""}</td>
-              ${admin?`<td style="text-align:center"><button onclick="deleteAmend('${lc.id}',${ai})" style="border:none;background:none;cursor:pointer;color:var(--red-text)">✕</button></td>`:''}
-            </tr>`).join("")}
-          </tbody>
-        </table>
-      </div>` : "";
-
-    return `<div class="shipment-card" style="margin-bottom:14px">
-      <div style="padding:16px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start">
-          <div>
-            <div style="font-size:15px;font-weight:600">${lc.name} ${statusBadge}${amends.length?`<span class="badge badge-blue" style="margin-left:4px">${amends.length} amend</span>`:""}</div>
-            <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Phát hành: ${formatDate(lc.issueDate)||"—"}</div>
-          </div>
-          ${admin?`<div style="display:flex;gap:6px">
-            ${lc.status==="ended"?`<button class="btn btn-sm" onclick="reactivateLC('${lc.id}')" title="Kích hoạt lại"><i class="ti ti-rotate"></i></button>`:""}
-            <button class="btn btn-sm" onclick="openAddAmend('${lc.id}')" title="Thêm bản tu chỉnh"><i class="ti ti-file-plus"></i> Amend</button>
-            <button class="btn btn-sm" onclick="editLC('${lc.id}')" title="Sửa bản gốc"><i class="ti ti-edit"></i></button>
-            <button class="btn btn-sm btn-danger" onclick="deleteLC('${lc.id}')"><i class="ti ti-trash"></i></button>
-          </div>`:""}
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px;font-size:12px">
-          <div><div style="color:var(--text-muted)">Tổng LC${amends.length?" (gốc+amend)":""}</div><div style="font-weight:600">${totalLC.toLocaleString(undefined,{minimumFractionDigits:2})} USD</div></div>
-          <div><div style="color:var(--text-muted)">Đã dùng</div><div style="font-weight:500;color:var(--amber-text)">${usedAmount.toLocaleString(undefined,{minimumFractionDigits:2})} USD</div></div>
-          <div><div style="color:var(--text-muted)">Còn lại</div><div style="font-weight:600;color:${remaining<0?'var(--red-text)':'var(--green-text)'}">${remaining.toLocaleString(undefined,{minimumFractionDigits:2})} USD</div></div>
-          <div><div style="color:var(--text-muted)">Hạn LC / Giao (hiệu lực)</div><div style="font-weight:500">${formatDate(eff.expiry)||"—"} / ${formatDate(eff.shipDate)||"—"}</div></div>
-        </div>
-        ${amendHTML}
-        <div style="margin-top:12px">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-            <div style="font-size:11px;font-weight:500;color:var(--text-muted)">DANH SÁCH INV ĐÃ TRỪ:</div>
-            ${admin?`<button class="btn btn-sm" onclick="openAddInv('${lc.id}')" style="padding:2px 8px;font-size:11px"><i class="ti ti-plus"></i> Thêm INV (nhập tay)</button>`:""}
-          </div>
-          <table class="data-table" style="font-size:11px">
-            <thead><tr><th>Inv No.</th><th>Ngày Inv</th><th style="text-align:right">Số tiền (USD)</th><th></th></tr></thead>
-            <tbody>${invRows}</tbody>
-          </table>
-        </div>
+function invTable(lc, st, admin) {
+  const rows = st.invoices.length ? st.invoices.map(i => `<tr>
+      <td><b>${lcEsc(i.invoiceNo)}</b>${i.manual ? ` <span class="lc-tay">nhập tay</span>` : ""}</td>
+      <td>${dm(i.date)}</td>
+      <td class="r">${fmtU(i.amount)}</td>
+      <td class="x">${(i.manual && admin) ? `<button type="button" class="lc-x" title="Xóa INV nhập tay" aria-label="Xóa INV ${lcEsc(i.invoiceNo)}" onclick="deleteManualInv('${lc.id}',${i.idx})"><i class="ti ti-x"></i></button>` : ""}</td>
+    </tr>`).join("") : `<tr><td colspan="4" class="lc-none">Chưa có INV nào</td></tr>`;
+  return `<table class="lc-tb"><thead><tr><th>Số INV</th><th>Ngày</th><th class="r">Số tiền (USD)</th><th></th></tr></thead>
+    <tbody>${rows}</tbody>
+    ${st.invoices.length ? `<tfoot><tr><td>Tổng (${st.invoices.length} INV)</td><td></td><td class="r">${fmtU(st.used)}</td><td></td></tr></tfoot>` : ""}</table>`;
+}
+function amendTimeline(lc, admin) {
+  const amends = lc.amendments || [];
+  return `<ol class="lc-tl">
+    <li class="g"><b>Gốc</b> · ${dm(lc.issueDate)}<div class="a">${fmtU(lc.amount)} USD</div>
+      <small>Hạn LC ${dm(lc.expiry)} · Giao ${dm(lc.shipDate)}</small>${lc.note ? `<small>${lcEsc(lc.note)}</small>` : ""}</li>
+    ${amends.map((a, ai) => `<li><b>${lcEsc(a.name || `Amend ${ai+1}`)}</b> · ${dm(a.issueDate)}
+      <div class="a up">+${fmtU(a.addAmount)} USD</div>
+      <small>${a.expiry ? `Hạn LC mới ${dmy(a.expiry)}` : "Giữ hạn LC"} · ${a.shipDate ? `Giao ${dm(a.shipDate)}` : "giữ hạn giao"}</small>${a.note ? `<small>${lcEsc(a.note)}</small>` : ""}
+      ${admin ? `<button type="button" class="lc-lk red" onclick="deleteAmend('${lc.id}',${ai})">Xóa amend</button>` : ""}</li>`).join("")}
+  </ol>`;
+}
+function lcBody(lc, st, admin) {
+  const eL = daysTo(st.eff.expiry), sL = daysTo(st.eff.shipDate);
+  const left = d => d == null ? "" : (d < 0 ? `quá ${-d} ngày` : `còn ${d} ngày`);
+  return `
+    <div class="lc-st4">
+      <div><span>Tổng LC${(lc.amendments||[]).length ? " (gốc + amend)" : ""}</span><b>${fmtU(st.total)}</b><small>USD</small></div>
+      <div><span>Đã dùng</span><b class="wn">${fmtU(st.used)}</b><small>USD · ${st.pct}%</small></div>
+      <div><span>Còn lại</span><b class="${st.remaining < 0 ? "neg" : "ok"}">${fmtU(st.remaining)}</b><small>USD</small></div>
+      <div><span>Hạn LC / Hạn giao hàng</span><b>${dm(st.eff.expiry)} / ${dm(st.eff.shipDate)}</b><small>${[left(eL), left(sL)].filter(Boolean).join(" / ") || "—"}</small></div>
+    </div>
+    <div class="lc-pg"><div class="bar"><i style="width:${Math.max(0, Math.min(100, st.pct))}%"></i></div>
+      <div class="lb"><span>0</span><span>Đã dùng ${st.pct}%</span><span>${fmtU(st.total)} USD</span></div></div>
+    <div class="lc-two">
+      <div class="lc-inv"><h3><i class="ti ti-file-invoice"></i> INV đã trừ (${st.invoices.length})
+        ${admin ? `<button class="btn btn-sm" style="margin-left:auto" onclick="openAddInv('${lc.id}')"><i class="ti ti-plus"></i> Thêm INV nhập tay</button>` : ""}</h3>
+        ${invTable(lc, st, admin)}
+        <div class="lc-note">INV tự lấy từ các lô đã gán LC này và đã làm tờ khai; INV nhập tay có nhãn riêng.</div>
       </div>
+      <div class="lc-am"><h3><i class="ti ti-history"></i> Lịch sử tu chỉnh</h3>${amendTimeline(lc, admin)}</div>
     </div>`;
-  }).join("");
+}
+function renderHistory(key) {
+  const cont = document.getElementById("lc-history-list");
+  if (!key) { cont.innerHTML = ""; return; }
+  const def = LC_CUSTOMERS.find(x => x.key === key) || { key, linkedCustomer: key };
+  const list = allLC.filter(x=>x.lcKey===key).sort((a,b)=>(b.issueDate||"").localeCompare(a.issueDate||""));
+  const admin = isAdmin();
+  const cur = list.filter(x => !lcState(x).isEnded);
+  const past = list.filter(x => lcState(x).isEnded);
+  const curHTML = cur.length ? cur.map(lc => {
+    const st = lcState(lc);
+    const amends = lc.amendments || [];
+    const sL = daysTo(st.eff.shipDate);
+    const warn = sL != null && sL <= SHIP_WARN_DAYS
+      ? `<div class="lc-warn"><i class="ti ti-alert-triangle"></i><span>${sL < 0 ? `Hạn giao hàng ${dm(st.eff.shipDate)} đã qua <b>${-sL} ngày</b>.` : `Hạn giao hàng ${dm(st.eff.shipDate)} còn <b>${sL} ngày</b>.`} Các lô có ETD sau ngày này cần amend gia hạn.</span></div>` : "";
+    return `<div class="lc-box" style="--lcc:${lcEsc(def.color || "var(--pri)")}">
+      <div class="lc-hd">
+        <div class="tt"><h2>${lcEsc(lc.name)}</h2>${statusBadgeOf(lc, st)}${amends.length ? `<span class="lc-bd">${amends.length} amend</span>` : ""}
+          <div class="m">Khách LC ${lcEsc(def.key)} · liên kết khách hàng ${lcEsc(def.linkedCustomer)} · phát hành ${dmy(lc.issueDate)}</div></div>
+        ${admin ? `<div class="act">
+          <button class="btn btn-sm" onclick="openAddAmend('${lc.id}')"><i class="ti ti-file-plus"></i> Thêm amend</button>
+          <button class="btn btn-sm" onclick="editLC('${lc.id}')"><i class="ti ti-edit"></i> Sửa bản gốc</button>
+          <span class="kh-more"><button class="btn btn-sm" aria-label="Thêm thao tác" aria-haspopup="menu" onclick="lcMore(event)"><i class="ti ti-dots"></i></button>
+            <span class="kh-mn" role="menu" hidden>
+              <button role="menuitem" onclick="endLC('${lc.id}')"><i class="ti ti-flag-check"></i> Đánh dấu kết thúc</button>
+              <button role="menuitem" class="red" onclick="deleteLC('${lc.id}')"><i class="ti ti-trash"></i> Xóa LC</button>
+            </span></span>
+        </div>` : ""}
+      </div>
+      ${warn}
+      ${lcBody(lc, st, admin)}
+    </div>`;
+  }).join("") : `<div class="lc-box"><div class="u4-empty"><i class="ti ti-credit-card"></i>${lcEsc(def.key)} chưa có LC đang hoạt động</div>
+      ${admin ? `<div style="text-align:center;margin:-8px 0 18px"><button class="btn btn-primary btn-sm" onclick="document.getElementById('btn-add-lc').click()"><i class="ti ti-plus"></i> Thêm LC mới</button></div>` : ""}</div>`;
+  const pastHTML = past.length ? `<div class="lc-box lc-past"><h3>LC trước đây (${past.length})</h3>
+    ${past.map(lc => { const st = lcState(lc); return `<details class="lc-pr">
+      <summary><span class="n"><b>${lcEsc(lc.name)}</b><small>Phát hành ${dmy(lc.issueDate)}</small></span>
+        <span class="k"><small>Tổng LC</small>${fmtU(st.total)}</span><span class="k"><small>Đã dùng</small>${fmtU(st.used)}</span>
+        ${statusBadgeOf(lc, st)}<i class="ti ti-chevron-down cv"></i></summary>
+      <div class="lc-prb">
+        ${admin ? `<div class="act">
+          ${lc.status === "ended" ? `<button class="btn btn-sm" onclick="reactivateLC('${lc.id}')"><i class="ti ti-rotate"></i> Kích hoạt lại</button>` : ""}
+          <button class="btn btn-sm" onclick="openAddAmend('${lc.id}')"><i class="ti ti-file-plus"></i> Thêm amend</button>
+          <button class="btn btn-sm" onclick="editLC('${lc.id}')"><i class="ti ti-edit"></i> Sửa bản gốc</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteLC('${lc.id}')"><i class="ti ti-trash"></i> Xóa</button></div>` : ""}
+        ${lcBody(lc, st, admin)}
+      </div></details>`; }).join("")}</div>` : "";
+  // giữ trạng thái mở của các LC trước đây khi vẽ lại
+  const openIds = [...cont.querySelectorAll("details.lc-pr[open]")].map(d => d.dataset.id);
+  cont.innerHTML = curHTML + pastHTML;
+  cont.querySelectorAll("details.lc-pr").forEach((d, i) => { d.dataset.id = past[i].id; if (openIds.includes(past[i].id)) d.open = true; });
 }
 
 // formMode: "add" | "edit" | "amend"
@@ -505,14 +530,14 @@ document.getElementById("form-addinv").addEventListener("submit", async e => {
 window.deleteManualInv = async function(lcId, idx) {
   const lc = allLC.find(x=>x.id===lcId);
   if (!lc) return;
-  if (!confirm("Xóa INV này?")) return;
+  if (!await uiConfirm(`Xóa INV nhập tay "${(lc.manualInvoices||[])[idx]?.invoiceNo || ""}" khỏi LC ${lc.name}?`, { title: "Xóa INV?", danger: true, okText: "Xóa" })) return;
   const manualInvoices = (lc.manualInvoices||[]).filter((_,i)=>i!==idx);
   await updateDoc(doc(db,"lc",lcId), { manualInvoices });
   showToast("Đã xóa INV!");
 };
 
 window.reactivateLC = async function(id) {
-  if (!confirm("Kích hoạt lại LC này? Các LC khác đang hoạt động của khách sẽ được chuyển thành kết thúc.")) return;
+  if (!await uiConfirm("Kích hoạt lại LC này? Các LC khác đang hoạt động của khách sẽ được chuyển thành kết thúc.", { title: "Kích hoạt lại LC?", okText: "Kích hoạt lại" })) return;
   const lc = allLC.find(x=>x.id===id);
   if (!lc) return;
   // ngừng các LC active khác cùng khách
@@ -525,14 +550,23 @@ window.reactivateLC = async function(id) {
 window.deleteAmend = async function(lcId, idx) {
   const lc = allLC.find(x=>x.id===lcId);
   if (!lc) return;
-  if (!confirm("Xóa bản amend này?")) return;
+  if (!await uiConfirm(`Xóa bản "${(lc.amendments||[])[idx]?.name || "amend"}" của LC ${lc.name}?`, { title: "Xóa amend?", danger: true, okText: "Xóa" })) return;
   const amendments = (lc.amendments||[]).filter((_,i)=>i!==idx);
   await updateDoc(doc(db,"lc",lcId), { amendments });
   showToast("Đã xóa amend!");
 };
 
+// 4.0: đánh dấu kết thúc bằng tay (giống khi thêm LC mới: status = "ended")
+window.endLC = async function(id) {
+  const lc = allLC.find(x=>x.id===id);
+  if (!lc) return;
+  if (!await uiConfirm(`Đánh dấu LC ${lc.name} là đã kết thúc? LC sẽ chuyển xuống "LC trước đây", có thể kích hoạt lại sau.`, { title: "Kết thúc LC?", okText: "Đánh dấu kết thúc" })) return;
+  await updateDoc(doc(db,"lc",id), { status:"ended" });
+  showToast("Đã đánh dấu kết thúc LC!");
+};
 window.deleteLC = async function(id) {
-  if (!confirm("Xóa LC này?")) return;
+  const lc = allLC.find(x=>x.id===id);
+  if (!await uiConfirm(`Xóa LC ${lc ? lc.name : ""}? INV nhập tay và lịch sử amend của LC này cũng mất. Không hoàn tác được.`, { title: "Xóa LC?", danger: true, okText: "Xóa LC" })) return;
   await deleteDoc(doc(db,"lc",id));
   showToast("Đã xóa LC!");
 };
@@ -545,19 +579,17 @@ function startData() {
     const list = snap.exists() ? snap.data().list : null;
     LC_CUSTOMERS = (Array.isArray(list) && list.length) ? list : DEFAULT_LC_CUSTOMERS.map(x => ({ ...x }));
     renderCustomerCards();
-    if (currentLcKey) {
-      if (LC_CUSTOMERS.some(x => x.key === currentLcKey)) renderHistory(currentLcKey);
-      else backToCustomers();
-    }
+    renderHistory(currentLcKey);
   }, err => { console.warn("Firestore:", err.message); });
   _unsub1 = onSnapshot(query(collection(db,"shipments"), orderBy("createdAt","desc")), snap => {
     allShipments = snap.docs.map(d=>({id:d.id,...d.data()}));
-    if (currentLcKey) renderHistory(currentLcKey);
+    renderCustomerCards();
+    renderHistory(currentLcKey);
   }, err => { console.warn("Firestore:", err.message); });
   _unsub2 = onSnapshot(collection(db,"lc"), snap => {
     allLC = snap.docs.map(d=>({id:d.id,...d.data()}));
     renderCustomerCards();
-    if (currentLcKey) renderHistory(currentLcKey);
+    renderHistory(currentLcKey);
   }, err => { console.warn("Firestore:", err.message); });
 }
 

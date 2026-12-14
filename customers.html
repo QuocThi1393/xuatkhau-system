@@ -166,7 +166,8 @@ import { db } from "./js/firebase-config.js";
 import { isAdmin, isLoggedIn, logout, onAuthChange } from "./js/auth.js";
 import { initTopbar } from "./js/topbar.js";
 initTopbar("customers");
-import { showToast, openModal, closeModal, normName, loadLcCustomers, uiConfirm, CHECKLIST_STEPS } from "./js/utils.js";
+import { showToast, openModal, closeModal, normName, loadLcCustomers, uiConfirm, CHECKLIST_STEPS, enableModalKeys } from "./js/utils.js";
+enableModalKeys();
 import {
   collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy, getDocs
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";

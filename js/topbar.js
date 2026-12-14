@@ -346,12 +346,17 @@ export function initTopbar(active) {
     sideImport.addEventListener("click", () => $("btn-import-plan")?.click());
     // Tô sáng "Lịch xuất hàng" hay "Lô hàng" theo màn đang mở
     const lv = $("list-view");
+    const rv = $("report-view");
     const syncNav = () => {
       const isList = lv && lv.style.display !== "none" && lv.offsetParent !== null;
-      sideCal.classList.toggle("s-active", !isList);
+      const rpTab = rv && rv.style.display !== "none" ? (rv.dataset.tab || "bc") : "";
+      sideCal.classList.toggle("s-active", !isList && !rpTab);
       $("btn-nav-list")?.classList.toggle("s-active", !!isList);
+      $("btn-reports")?.classList.toggle("s-active", rpTab === "bc");
+      $("btn-stats")?.classList.toggle("s-active", rpTab === "tk");
     };
     if (lv) new MutationObserver(syncNav).observe(lv, { attributes: true, attributeFilter: ["style", "class"] });
+    if (rv) new MutationObserver(syncNav).observe(rv, { attributes: true, attributeFilter: ["style", "data-tab"] });
     setTimeout(syncNav, 0);
   } else {
     sideCal.addEventListener("click", () => location.href = "index.html");

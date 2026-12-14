@@ -128,6 +128,7 @@ function updateAdminUI() {
   document.getElementById("btn-add-shipment").style.display = p.addDelete ? "flex" : "none";
   document.getElementById("btn-import-plan").style.display = p.addDelete ? "flex" : "none";
   if (!on) {
+    hideReportView();
     document.getElementById("list-view").style.display = "none";
     document.getElementById("calendar-view").style.display = "";
   }
@@ -1942,57 +1943,230 @@ window.openShipMark = function(shipId) {
   openModal("modal-shipmark");
 };
 
-// ====== THỐNG KÊ NHIỀU THÁNG ======
-window.openStats = function() {
-  if (isGuest()) { showToast("Tài khoản Khách chỉ được xem, không dùng chức năng này."); return; }
-  let m = document.getElementById("modal-stats");
-  if (!m) {
-    m = document.createElement("div");
-    m.className = "modal-backdrop";
-    m.id = "modal-stats";
-    m.innerHTML = `<div class="modal" style="max-width:720px">
-      <div class="modal-title">
-        <span><i class="ti ti-chart-histogram"></i> Thống kê theo tháng</span>
-        <span class="modal-close" onclick="closeModalById('modal-stats')"><i class="ti ti-x"></i></span>
-      </div>
-      <div id="stats-body"></div>
-    </div>`;
-    document.body.appendChild(m);
-  }
-  const now = new Date();
-  const toM = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`;
-  const f = new Date(now.getFullYear(), now.getMonth()-2, 1);
-  const fromM = `${f.getFullYear()}-${String(f.getMonth()+1).padStart(2,"0")}`;
-  document.getElementById("stats-body").innerHTML = `
-    <div class="form-row-3" style="align-items:flex-end">
-      <div class="form-group"><label class="form-label">Từ tháng</label><input type="month" class="form-input" id="st-from" value="${fromM}"></div>
-      <div class="form-group"><label class="form-label">Đến tháng</label><input type="month" class="form-input" id="st-to" value="${toM}"></div>
-      <div class="form-group"><button type="button" class="btn btn-primary" style="width:100%" onclick="runStats()"><i class="ti ti-search"></i> Xem thống kê</button></div>
-    </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px">
-      <button type="button" class="btn btn-sm" onclick="statsQuick(3)">3 tháng gần nhất</button>
-      <button type="button" class="btn btn-sm" onclick="statsQuick(6)">6 tháng</button>
-      <button type="button" class="btn btn-sm" onclick="statsQuick(12)">12 tháng</button>
-      <button type="button" class="btn btn-sm" onclick="statsYear()">Năm nay</button>
-    </div>
-    <div id="stats-result"></div>`;
-  openModal("modal-stats");
-  runStats();
-};
+// ====== 4.0: TRANG BÁO CÁO VÀ THỐNG KÊ (thay 2 cửa sổ Báo cáo + Thống kê cũ) ======
+// Gộp 1 màn 2 tab trong index.html (#report-view). Giữ nguyên id ô cũ (rp-month, rp-asof, rp-bx-from,
+// rp-bx-to, st-from, st-to) nên reportNguonThu / reportBocXep / exportStats chạy như trước.
+const _bcRM = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const _bcNf = (v, d = 0) => (+v || 0).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const _bcYM = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;
+const _bcISO = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+function _bcCount(el, to, d = 0) {
+  if (!el) return;
+  if (_bcRM()) { el.textContent = _bcNf(to, d); return; }
+  const from = +(el.dataset.v || 0); el.dataset.v = to;
+  const t0 = performance.now();
+  const st = t => { const k = Math.min(1, (t - t0) / 600), e = 1 - Math.pow(1 - k, 3); el.textContent = _bcNf(from + (to - from) * e, d); if (k < 1) requestAnimationFrame(st); };
+  requestAnimationFrame(st);
+}
+// Thanh trượt dưới nút đang chọn (tab, nút nhanh)
+function _bcSlide(wrap, sel) {
+  const sp = wrap?.querySelector(".bc-sp, .bc-sp2"); if (!sp) return;
+  const b = wrap.querySelector(sel);
+  if (!b || !wrap.offsetParent) { sp.style.width = "0"; return; }
+  const r = b.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+  sp.style.width = r.width + "px";
+  sp.style.transform = `translateX(${r.left - w.left - 1}px)`;
+}
+function _bcPv(box, items) {
+  // items: [[giá trị, nhãn, số lẻ]]
+  const old = [...box.querySelectorAll("b")].map(b => b.dataset.v || 0);
+  box.innerHTML = items.map(([, t], i) => `<div><b data-v="${old[i] || 0}">0</b><span>${t}</span></div>`).join("");
+  items.forEach(([v, , d], i) => _bcCount(box.children[i].querySelector("b"), v, d || 0));
+}
+function _bcCustOf(s) { return [...new Set((s.orders||[]).map(o=>o.customer).filter(Boolean))].join(" / ") || "—"; }
+function _bcDdmm(iso) { return iso ? iso.slice(8,10) + "/" + iso.slice(5,7) : "—"; }
 
-window.statsQuick = function(n) {
+function hideReportView() {
+  const rv = document.getElementById("report-view");
+  if (rv) rv.style.display = "none";
+}
+window.showReportView = function(tab) {
+  if (isGuest()) { showToast("Tài khoản Khách chỉ được xem, không dùng chức năng này."); return; }
+  if (!isLoggedIn()) return;
+  document.getElementById("calendar-view").style.display = "none";
+  document.getElementById("list-view").style.display = "none";
+  const rv = document.getElementById("report-view");
+  const first = !rv.dataset.init;
+  if (first) {
+    rv.dataset.init = "1";
+    const now = new Date();
+    document.getElementById("rp-month").value = _bcYM(now);
+    document.getElementById("rp-asof").value = _bcISO(now);
+    ensureBxRange();
+    statsSetRange(3);
+  }
+  rv.style.display = "block";
+  bcTab(tab === "tk" ? "tk" : "bc");
+  window.scrollTo({ top: 0 });
+};
+// Giữ tên cũ: mở thống kê = mở trang ở tab Thống kê
+window.openStats = () => showReportView("tk");
+
+function bcTab(t) {
+  const rv = document.getElementById("report-view");
+  rv.dataset.tab = t;
+  document.querySelectorAll("#bc-seg [data-t]").forEach(b => {
+    b.setAttribute("aria-selected", String(b.dataset.t === t));
+    b.tabIndex = b.dataset.t === t ? 0 : -1;
+  });
+  document.getElementById("bc-v-bc").hidden = t !== "bc";
+  document.getElementById("bc-v-tk").hidden = t !== "tk";
+  _bcSlide(document.getElementById("bc-seg"), "[aria-selected=true]");
+  if (t === "tk") { runStats(); _bcSlide(document.getElementById("st-qk"), "[aria-pressed=true]"); }
+  else { bcPreviewNT(); bcPreviewBX(); _bcSlide(document.getElementById("rp-qk"), "[aria-pressed=true]"); }
+}
+
+// --- Thẻ Nguồn thu: xem trước theo tháng ---
+function bcPreviewNT() {
+  const month = document.getElementById("rp-month").value;
+  if (!month) return;
+  const [y, m] = month.split("-");
+  document.getElementById("rp-mlbl").textContent = `Tháng ${m}/${y}`;
+  const list = shipmentsOfMonth(month);
+  const isExported = s => (s.checklist||{})[8] === "done" || (s.checklist||{})[8] === "skip";
+  const done = list.filter(isExported).length;
+  const lines = list.reduce((a, s) => a + (s.orders||[]).length, 0);
+  _bcPv(document.getElementById("rp-pv1"), [[list.length, "Lô trong tháng"], [done, "Đã xuất"], [list.length - done, "Dự kiến"], [lines, "Dòng mã hàng"]]);
+  const noInv = list.filter(s => !s.invoiceNo);
+  const w = document.getElementById("rp-w1");
+  if (!list.length) {
+    w.hidden = false; w.className = "bc-wn";
+    w.innerHTML = `<i class="ti ti-info-circle"></i><span>Tháng này chưa có lô hàng nào.</span>`;
+  } else if (noInv.length) {
+    const names = noInv.slice(0, 4).map(s => `${lhEsc(_bcCustOf(s))} ${_bcDdmm(s.stuffingDate)}`).join(", ") + (noInv.length > 4 ? `, +${noInv.length - 4} lô` : "");
+    w.hidden = false; w.className = "bc-wn";
+    w.innerHTML = `<i class="ti ti-alert-triangle"></i><span><b>${noInv.length} lô chưa có số INV</b> (${names}). Vẫn xuất được, các lô này để trống cột hóa đơn.</span>`;
+  } else {
+    w.hidden = false; w.className = "bc-wn ok";
+    w.innerHTML = `<i class="ti ti-circle-check"></i><span>Mọi lô trong tháng đều đã có số INV.</span>`;
+  }
+  const asOf = document.getElementById("rp-asof").value;
+  const dt = asOf ? fmtDateVN(asOf) : (() => { const t = new Date(); return `${String(t.getDate()).padStart(2,"0")}/${String(t.getMonth()+1).padStart(2,"0")}/${t.getFullYear()}`; })();
+  const [rd, rm, ry] = dt.split("/");
+  document.getElementById("rp-fn1").textContent = `Báo cáo nguồn thu ${rd} ${rm} ${(ry||"").slice(2)}.xlsx`;
+}
+function bcStepMonth(n) {
+  const el = document.getElementById("rp-month");
+  const [y, m] = (el.value || _bcYM(new Date())).split("-").map(Number);
+  el.value = _bcYM(new Date(y, m - 1 + n, 1));
+  bcPreviewNT();
+}
+
+// --- Thẻ Bốc xếp: xem trước theo khoảng ngày ---
+function bcPreviewBX() {
+  const from = document.getElementById("rp-bx-from").value;
+  const to = document.getElementById("rp-bx-to").value;
+  const w = document.getElementById("rp-w2");
+  const ok = from && to && from <= to;
+  const list = ok ? allShipments.filter(s => s.stuffingDate && s.stuffingDate >= from && s.stuffingDate <= to) : [];
+  _bcPv(document.getElementById("rp-pv2"), [
+    [list.length, "Lô"],
+    [list.reduce((a, s) => a + totalCtnsShip(s), 0), "Carton"],
+    [list.reduce((a, s) => a + totalGW(s), 0), "G.W (kg)", 1],
+    [list.reduce((a, s) => a + totalCBM(s), 0), "CBM", 2],
+  ]);
+  w.hidden = false;
+  if (!from || !to) { w.className = "bc-wn"; w.innerHTML = `<i class="ti ti-alert-triangle"></i><span>Chọn đủ Từ ngày và Đến ngày.</span>`; }
+  else if (from > to) { w.className = "bc-wn"; w.innerHTML = `<i class="ti ti-alert-triangle"></i><span>"Từ ngày" phải trước "Đến ngày".</span>`; }
+  else {
+    // Lô thuộc các tháng của khoảng này nhưng chưa có ngày đóng hàng → không vào báo cáo
+    const ms = new Set(monthRange(from.slice(0,7), to.slice(0,7)));
+    const miss = allShipments.filter(s => !s.stuffingDate && s.period && ms.has(s.period));
+    if (miss.length) { w.className = "bc-wn"; w.innerHTML = `<i class="ti ti-alert-triangle"></i><span><b>${miss.length} lô chưa có ngày đóng hàng</b> (${miss.slice(0,4).map(s => lhEsc(_bcCustOf(s))).join(", ")}${miss.length > 4 ? ", …" : ""}) nên chưa vào báo cáo này.</span>`; }
+    else { w.className = "bc-wn ok"; w.innerHTML = `<i class="ti ti-circle-check"></i><span>Mọi lô trong khoảng này đều có ngày đóng hàng.</span>`; }
+  }
+  const t = new Date();
+  document.getElementById("rp-fn2").textContent = `Báo cáo bốc xếp ${String(t.getDate()).padStart(2,"0")} ${String(t.getMonth()+1).padStart(2,"0")} ${String(t.getFullYear()).slice(2)}.xlsx`;
+}
+
+// Đặt sẵn khoảng ngày cho báo cáo Bốc xếp (Tháng này) + 3 nút nhanh
+let _bxQuickBound = false;
+function ensureBxRange() {
+  const fromEl = document.getElementById("rp-bx-from");
+  const toEl   = document.getElementById("rp-bx-to");
+  if (!fromEl || !toEl) return;
   const now = new Date();
-  const f = new Date(now.getFullYear(), now.getMonth()-(n-1), 1);
-  document.getElementById("st-from").value = `${f.getFullYear()}-${String(f.getMonth()+1).padStart(2,"0")}`;
-  document.getElementById("st-to").value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`;
-  runStats();
-};
-window.statsYear = function() {
-  const y = new Date().getFullYear();
-  document.getElementById("st-from").value = `${y}-01`;
-  document.getElementById("st-to").value = `${y}-12`;
-  runStats();
-};
+  fromEl.value = _bcISO(new Date(now.getFullYear(), now.getMonth(), 1));
+  toEl.value   = _bcISO(new Date(now.getFullYear(), now.getMonth()+1, 0));
+  const qk = document.getElementById("rp-qk");
+  qk.querySelectorAll("[data-bxq]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.bxq === "this")));
+  if (_bxQuickBound) return;
+  _bxQuickBound = true;
+  qk.querySelectorAll("[data-bxq]").forEach(b => b.addEventListener("click", () => {
+    const n = new Date(); let f, t;
+    if (b.dataset.bxq === "this")      { f = new Date(n.getFullYear(), n.getMonth(), 1);   t = new Date(n.getFullYear(), n.getMonth()+1, 0); }
+    else if (b.dataset.bxq === "prev") { f = new Date(n.getFullYear(), n.getMonth()-1, 1); t = new Date(n.getFullYear(), n.getMonth(), 0); }
+    else                               { f = new Date(n.getTime() - 6*86400000);            t = n; }
+    fromEl.value = _bcISO(f);
+    toEl.value   = _bcISO(t);
+    qk.querySelectorAll("[data-bxq]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    _bcSlide(qk, "[aria-pressed=true]");
+    bcPreviewBX();
+  }));
+  // Gõ tay ngày → bỏ chọn nút nhanh
+  [fromEl, toEl].forEach(el => el.addEventListener("change", () => {
+    qk.querySelectorAll("[data-bxq]").forEach(x => x.setAttribute("aria-pressed", "false"));
+    _bcSlide(qk, "[aria-pressed=true]");
+    bcPreviewBX();
+  }));
+}
+
+// Gắn sự kiện trang (1 lần)
+(function bindReportView() {
+  const seg = document.getElementById("bc-seg");
+  if (!seg) return;
+  seg.addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (b) bcTab(b.dataset.t); });
+  seg.addEventListener("keydown", e => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const t = document.getElementById("report-view").dataset.tab === "tk" ? "bc" : "tk";
+    bcTab(t); seg.querySelector(`[data-t="${t}"]`).focus();
+  });
+  document.getElementById("rp-mprev").addEventListener("click", () => bcStepMonth(-1));
+  document.getElementById("rp-mnext").addEventListener("click", () => bcStepMonth(1));
+  document.getElementById("rp-asof").addEventListener("change", bcPreviewNT);
+  // Thống kê: nút nhanh + đổi tháng
+  const qk2 = document.getElementById("st-qk");
+  qk2.addEventListener("click", e => { const b = e.target.closest("[data-n]"); if (!b) return; statsSetRange(b.dataset.n === "y" ? "y" : +b.dataset.n); runStats(); });
+  ["st-from", "st-to"].forEach(id => document.getElementById(id).addEventListener("change", () => {
+    qk2.querySelectorAll("[data-n]").forEach(x => x.setAttribute("aria-pressed", "false"));
+    _bcSlide(qk2, "[aria-pressed=true]");
+    runStats();
+  }));
+  // Bảng: bấm tiêu đề cột để sắp xếp
+  const tb = document.getElementById("st-table");
+  const sortBy = h => { const k = h.dataset.s; _statsSort = _statsSort === k ? null : k; renderStatsResult(); };
+  tb.addEventListener("click", e => { const h = e.target.closest("[data-s]"); if (h) sortBy(h); });
+  tb.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { const h = e.target.closest("[data-s]"); if (h) { e.preventDefault(); sortBy(h); } } });
+  // Ánh sáng theo chuột trên thẻ báo cáo
+  document.querySelectorAll("#report-view .bc-spot").forEach(c => c.addEventListener("mousemove", e => {
+    const r = c.getBoundingClientRect();
+    c.style.setProperty("--mx", (e.clientX - r.left) + "px");
+    c.style.setProperty("--my", (e.clientY - r.top) + "px");
+  }));
+  addEventListener("resize", () => {
+    _bcSlide(seg, "[aria-selected=true]");
+    _bcSlide(document.getElementById("rp-qk"), "[aria-pressed=true]");
+    _bcSlide(qk2, "[aria-pressed=true]");
+  });
+})();
+
+// ====== THỐNG KÊ NHIỀU THÁNG ======
+function statsSetRange(n) {
+  const now = new Date();
+  if (n === "y") {
+    document.getElementById("st-from").value = `${now.getFullYear()}-01`;
+    document.getElementById("st-to").value = `${now.getFullYear()}-12`;
+  } else {
+    document.getElementById("st-from").value = _bcYM(new Date(now.getFullYear(), now.getMonth()-(n-1), 1));
+    document.getElementById("st-to").value = _bcYM(now);
+  }
+  const qk2 = document.getElementById("st-qk");
+  qk2.querySelectorAll("[data-n]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.n === String(n))));
+  _bcSlide(qk2, "[aria-pressed=true]");
+}
+window.statsQuick = function(n) { statsSetRange(n); runStats(); };
+window.statsYear = function() { statsSetRange("y"); runStats(); };
 
 function monthRange(from, to) {
   const out = [];
@@ -2008,16 +2182,20 @@ function monthRange(from, to) {
 }
 
 let _statsRows = [];
+let _statsSort = null;
 window.runStats = function() {
   const from = document.getElementById("st-from").value;
   const to = document.getElementById("st-to").value;
   const box = document.getElementById("stats-result");
-  if (!from || !to) { box.innerHTML = ""; return; }
-  const months = monthRange(from, to);
+  const err = document.getElementById("st-err");
+  const months = (from && to) ? monthRange(from, to) : [];
   if (!months.length) {
-    box.innerHTML = `<div style="color:var(--red-text);font-size:13px">"Từ tháng" phải trước "Đến tháng".</div>`;
+    _statsRows = [];
+    box.hidden = true; err.hidden = false;
+    err.innerHTML = `<i class="ti ti-alert-triangle"></i><span>${!from || !to ? "Chọn đủ Từ tháng và Đến tháng." : '"Từ tháng" phải trước "Đến tháng".'}</span>`;
     return;
   }
+  box.hidden = false; err.hidden = true;
   _statsRows = months.map(mo => {
     const list = shipmentsOfMonth(mo);
     const done = list.filter(s => getProgress(s.checklist).pct >= 100).length;
@@ -2029,51 +2207,122 @@ window.runStats = function() {
       ctns: list.reduce((a,s) => a + totalCtnsShip(s), 0),
       kg: list.reduce((a,s) => a + totalGW(s), 0),
       cbm: list.reduce((a,s) => a + totalCBM(s), 0),
+      // Tiền gia công (USD) = Σ PCS × Giá GC — chỉ dùng cho biểu đồ
+      money: list.reduce((a,s) => a + (s.orders||[]).reduce((x,o)=>x+(parseFloat(o.qty)||0)*(parseFloat(o.unitPrice)||0),0), 0),
     };
   });
-  const sum = _statsRows.reduce((a,r) => ({
+  renderStatsResult();
+};
+
+function renderStatsResult() {
+  const rows = _statsRows.slice();
+  if (!rows.length) return;
+  const sum = rows.reduce((a,r) => ({
     lots:a.lots+r.lots, done:a.done+r.done, pcs:a.pcs+r.pcs, ctns:a.ctns+r.ctns, kg:a.kg+r.kg, cbm:a.cbm+r.cbm
   }), {lots:0,done:0,pcs:0,ctns:0,kg:0,cbm:0});
-  const maxPcs = Math.max(1, ..._statsRows.map(r => r.pcs));
-  const n0 = v => Math.round(v).toLocaleString("vi-VN");
-  const n2 = v => (Math.round(v*100)/100).toLocaleString("vi-VN");
+  const mLbl = mo => `${mo.slice(5)}/${mo.slice(0,4)}`;
+  const title = `${rows.length} tháng (${mLbl(rows[0].month)} – ${mLbl(rows[rows.length-1].month)})`;
+  U95.set(rows, title);
 
-  box.innerHTML = `
-    <table class="data-table" style="font-size:12.5px">
-      <thead><tr>
-        <th>Tháng</th><th style="text-align:right">Lô</th><th style="text-align:right">Xong</th>
-        <th style="text-align:right">PCS</th><th style="text-align:right">CTNs</th>
-        <th style="text-align:right">Kgs</th><th style="text-align:right">CBM</th>
-        <th style="width:110px">Sản lượng</th>
-      </tr></thead>
-      <tbody>
-        ${_statsRows.map(r => `<tr>
-          <td><b>${r.month.slice(5)}/${r.month.slice(0,4)}</b></td>
-          <td style="text-align:right">${r.lots}</td>
-          <td style="text-align:right;color:var(--green-text)">${r.done}</td>
-          <td style="text-align:right">${n0(r.pcs)}</td>
-          <td style="text-align:right">${n0(r.ctns)}</td>
-          <td style="text-align:right">${n0(r.kg)}</td>
-          <td style="text-align:right">${n2(r.cbm)}</td>
-          <td><div style="height:7px;background:var(--bg-secondary);border-radius:4px;overflow:hidden"><div style="width:${Math.round(r.pcs/maxPcs*100)}%;height:100%;background:#2E9E54;border-radius:4px"></div></div></td>
-        </tr>`).join("")}
-      </tbody>
-      <tfoot><tr style="border-top:1.5px solid var(--border-md);font-weight:600">
-        <td>Tổng ${_statsRows.length} tháng</td>
-        <td style="text-align:right">${sum.lots}</td>
-        <td style="text-align:right;color:var(--green-text)">${sum.done}</td>
-        <td style="text-align:right">${n0(sum.pcs)}</td>
-        <td style="text-align:right">${n0(sum.ctns)}</td>
-        <td style="text-align:right">${n0(sum.kg)}</td>
-        <td style="text-align:right">${n2(sum.cbm)}</td>
-        <td></td>
-      </tr></tfoot>
-    </table>
-    <div class="form-footer">
-      <button type="button" class="btn" onclick="closeModalById('modal-stats')">Đóng</button>
-      <button type="button" class="btn btn-primary" onclick="runBusy(this,()=>exportStats())"><i class="ti ti-file-spreadsheet"></i> Xuất Excel</button>
-    </div>`;
-};
+  // 6 ô tổng
+  const K = [["Lô hàng", sum.lots, 0, ""], ["Hoàn tất", sum.done, 0, Math.round(sum.done / Math.max(1, sum.lots) * 100) + "% số lô"],
+             ["PCS", sum.pcs, 0, ""], ["CTNs", sum.ctns, 0, ""], ["Kgs", sum.kg, 0, ""], ["CBM", sum.cbm, 2, ""]];
+  const kt = document.getElementById("st-kt");
+  const old = [...kt.querySelectorAll("b")].map(b => b.dataset.v || 0);
+  kt.innerHTML = K.map((k, i) => `<div style="--d:${i*50}ms"><b data-v="${old[i] || 0}">0</b><span>${k[0]}</span>${k[3] ? `<small>${k[3]}</small>` : ""}</div>`).join("");
+  K.forEach((k, i) => _bcCount(kt.children[i].querySelector("b"), k[1], k[2]));
+
+  // Bảng (sắp xếp giảm dần theo cột đang chọn)
+  if (_statsSort) rows.sort((a, b) => b[_statsSort] - a[_statsSort]);
+  const maxPcs = Math.max(1, ...rows.map(r => r.pcs));
+  const curM = _bcYM(new Date());
+  const H = [["Tháng", null], ["Lô", "lots"], ["Hoàn tất", "done"], ["PCS", "pcs"], ["CTNs", "ctns"], ["Kgs", "kg"], ["CBM", "cbm"]];
+  document.getElementById("st-table").innerHTML =
+    `<thead><tr>${H.map(([t, k]) => k
+      ? `<th data-s="${k}" tabindex="0" title="Sắp xếp giảm dần"${_statsSort === k ? ' aria-sort="descending"' : ""}>${t} <i class="ti ti-arrows-sort"></i></th>`
+      : `<th>${t}</th>`).join("")}<th class="bc-brh">Sản lượng (PCS)</th></tr></thead>
+    <tbody>${rows.map((r, i) => `<tr class="${r.month === curM ? "cur" : ""}" style="--d:${i*40}ms">
+      <td>${mLbl(r.month)}</td><td>${r.lots}</td><td class="dn">${r.done}</td><td>${_bcNf(r.pcs)}</td>
+      <td>${_bcNf(r.ctns)}</td><td>${_bcNf(r.kg)}</td><td>${_bcNf(r.cbm, 2)}</td>
+      <td class="br"><div><i data-w="${Math.round(r.pcs / maxPcs * 100)}"></i></div></td></tr>`).join("")}</tbody>
+    <tfoot><tr><td>Tổng ${rows.length} tháng</td><td>${sum.lots}</td><td class="dn">${sum.done}</td><td>${_bcNf(sum.pcs)}</td>
+      <td>${_bcNf(sum.ctns)}</td><td>${_bcNf(sum.kg)}</td><td>${_bcNf(sum.cbm, 2)}</td><td></td></tr></tfoot>`;
+  requestAnimationFrame(() => requestAnimationFrame(() =>
+    document.querySelectorAll("#st-table .br i").forEach(i => i.style.width = i.dataset.w + "%")));
+}
+
+/* Lucian UX/UI Prompt #095 · MIT License (c) 2026 Seokwoooo · dữ liệu: thống kê theo tháng */
+const U95 = (function () {
+  var root = document.querySelector("#report-view .u095");
+  if (!root) return { set: function () {} };
+  var lab = root.querySelector(".u095-lab"), big = root.querySelector(".u095-v b"), un = root.querySelector(".u095-un"), dl = root.querySelector(".u095-dl"), segs = root.querySelectorAll(".u095-seg button");
+  var grid = root.querySelector(".u095-grid"), bars = root.querySelector(".u095-bars"), avg = root.querySelector(".u095-avg"), tip = root.querySelector(".u095-tip"), ch = root.querySelector(".u095-ch");
+  var rm = function () { return _bcRM(); };
+  // Chỉ 4 chỉ số (người dùng chốt): Tiền (USD), PCS, Lô, Thùng
+  var MET = [["Tiền", "money", 0, "USD"], ["PCS", "pcs", 0, "pcs"], ["Lô", "lots", 0, "lô"], ["Thùng", "ctns", 0, "thùng"]];
+  var D = { l: [], f: [], v: [] }, rows = [], met = 0, title = "";
+  var B = [];
+  function ensureBars(n) {
+    while (B.length < n) { var b = document.createElement("button"); b.type = "button"; b.className = "u095-b off"; b.tabIndex = -1; b.innerHTML = "<i></i><em></em>"; bars.appendChild(b); B.push(b); }
+  }
+  var G = [0, 1, 2, 3].map(function (k) { var g = document.createElement("div"); g.className = "u095-gl"; g.style.bottom = "calc(26px + " + (k / 3).toFixed(4) + " * (100% - 26px))"; g.innerHTML = "<span></span>"; grid.appendChild(g); return g; });
+  var act = -1, pin = -1, shown = 0, tw = 0, first = true;
+  function fmt(v) { var d = MET[met][2]; return (+v || 0).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+  function axis(v) { return !v ? "0" : v >= 1e6 ? +(v / 1e6).toFixed(1) + "M" : v >= 1000 ? +(v / 1000).toFixed(1) + "K" : String(+v.toFixed(MET[met][2] ? 1 : 0)); }
+  function nice(m) { var p = Math.pow(10, Math.floor(Math.log10(Math.max(1, m) / 3))), s = [1, 2, 2.5, 5, 10].map(function (k) { return k * p; }).filter(function (k) { return k * 3 >= m; })[0]; return s * 3; }
+  function roll(to) { cancelAnimationFrame(tw); var from = shown, t0 = performance.now(), dur = rm() ? 1 : 420; (function f(n) { var k = Math.min(1, (n - t0) / dur), e = 1 - Math.pow(1 - k, 3); shown = from + (to - from) * e; big.textContent = fmt(shown); if (k < 1) tw = requestAnimationFrame(f); })(t0); }
+  function pct(a, b) { if (!b) return ""; var r = (a - b) / b; return (r >= 0 ? "+" : "−") + Math.abs(Math.round(r * 100)) + "%"; }
+  function header() {
+    var idx = act >= 0 ? act : pin; un.textContent = MET[met][3];
+    if (idx >= 0) { lab.textContent = D.f[idx]; roll(D.v[idx]); var p = idx ? pct(D.v[idx], D.v[idx - 1]) : ""; dl.textContent = p ? p + " so với tháng trước" : ""; dl.classList.toggle("dn", idx > 0 && D.v[idx] < D.v[idx - 1]); }
+    else { var sum = D.v.reduce(function (a, b) { return a + b; }, 0); lab.textContent = "Tổng " + title; roll(sum); var n = D.v.length, q = n > 1 ? pct(D.v[n - 1], D.v[n - 2]) : ""; dl.textContent = q ? "Tháng cuối " + q + " so với tháng trước" : ""; dl.classList.toggle("dn", n > 1 && D.v[n - 1] < D.v[n - 2]); }
+  }
+  function draw() {
+    act = -1; pin = -1;
+    var key = MET[met][1];
+    D = { l: rows.map(function (r) { return "T" + (+r.month.slice(5)); }), f: rows.map(function (r) { return "Tháng " + r.month.slice(5) + "/" + r.month.slice(0, 4); }), v: rows.map(function (r) { return r[key] || 0; }) };
+    var n = D.v.length; ensureBars(n);
+    var max = nice(Math.max.apply(null, D.v.concat([1]))), mean = D.v.reduce(function (a, b) { return a + b; }, 0) / Math.max(1, n);
+    segs.forEach(function (s, j) { s.setAttribute("aria-pressed", String(j === met)); });
+    root.querySelector(".u095-seg").style.setProperty("--k", met);
+    // Nhiều tháng (trên 12) → nhãn tháng thưa ra cho khỏi đè
+    var step = n > 24 ? 3 : n > 12 ? 2 : 1;
+    B.forEach(function (b, j) {
+      var on = j < n;
+      b.classList.toggle("off", !on); b.classList.remove("on", "pin"); b.classList.toggle("last", j === n - 1);
+      b.style.setProperty("--d", j); b.style.setProperty("--pad", n > 18 ? "2px" : n > 8 ? "6px" : "14px");
+      if (on) { b.querySelector("em").textContent = (j % step === 0 || j === n - 1) ? D.l[j] : ""; b.setAttribute("aria-label", D.f[j] + " " + fmt(D.v[j]) + " " + MET[met][3]); b.style.setProperty("--h", first && !rm() ? 0 : (D.v[j] / max).toFixed(3)); }
+      else b.style.setProperty("--h", 0);
+      b.tabIndex = on && j === n - 1 ? 0 : -1;
+    });
+    if (first && !rm()) requestAnimationFrame(function () { requestAnimationFrame(function () { B.forEach(function (b, j) { if (j < n) b.style.setProperty("--h", (D.v[j] / max).toFixed(3)); }); }); });
+    first = false;
+    G.forEach(function (g, j) { g.firstChild.textContent = axis(max * j / 3); g.firstChild.style.opacity = Math.abs(j / 3 - mean / max) < 0.07 ? 0 : 1; });
+    avg.style.setProperty("--a", (mean / max).toFixed(3)); avg.firstChild.textContent = "TB " + axis(mean);
+    root.classList.remove("has"); header();
+  }
+  function show(j) {
+    act = j; B.forEach(function (b, k) { b.classList.toggle("on", k === j || (j < 0 && k === pin)); });
+    var idx = j >= 0 ? j : pin; root.classList.toggle("has", idx >= 0);
+    if (idx >= 0) {
+      var b = B[idx]; tip.firstChild.textContent = fmt(D.v[idx]) + " " + MET[met][3];
+      var sm = tip.querySelector("small"); sm.textContent = idx ? pct(D.v[idx], D.v[idx - 1]) : ""; sm.classList.toggle("dn", idx > 0 && D.v[idx] < D.v[idx - 1]);
+      var cw = ch.clientWidth, tw2 = tip.offsetWidth, cx = b.offsetLeft + b.offsetWidth / 2, hh = parseFloat(b.style.getPropertyValue("--h")) * (ch.clientHeight - 26);
+      tip.style.setProperty("--tx", Math.max(0, Math.min(cw - tw2, cx - tw2 / 2)).toFixed(1) + "px"); tip.style.setProperty("--ty", Math.max(-6, ch.clientHeight - 26 - hh - 36).toFixed(1) + "px");
+    }
+    header();
+  }
+  function idxAt(x) { var n = D.v.length, best = 0; for (var j = 0; j < n; j++) { var r = B[j].getBoundingClientRect(); if (x >= r.left) best = j; } return best; }
+  bars.addEventListener("pointermove", function (e) { if (D.v.length) show(idxAt(e.clientX)); });
+  bars.addEventListener("pointerdown", function (e) { if (e.pointerType !== "mouse" && D.v.length) { bars.setPointerCapture(e.pointerId); show(idxAt(e.clientX)); } });
+  bars.addEventListener("pointerleave", function () { show(-1); });
+  bars.addEventListener("click", function (e) { var b = e.target.closest(".u095-b"); if (!b) return; var j = B.indexOf(b); pin = pin === j ? -1 : j; B.forEach(function (x, k) { x.classList.toggle("pin", k === pin); }); show(j); });
+  bars.addEventListener("keydown", function (e) { var n = D.v.length, j = B.indexOf(document.activeElement); var to = e.key === "ArrowRight" ? j + 1 : e.key === "ArrowLeft" ? j - 1 : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : null; if (to === null) return; e.preventDefault(); to = Math.max(0, Math.min(n - 1, to)); B.forEach(function (b, k) { b.tabIndex = k === to ? 0 : -1; }); B[to].focus(); show(to); });
+  bars.addEventListener("focusin", function (e) { var j = B.indexOf(e.target); if (j >= 0) show(j); });
+  bars.addEventListener("focusout", function (e) { if (!bars.contains(e.relatedTarget)) show(-1); });
+  segs.forEach(function (s, k) { s.addEventListener("click", function () { if (k !== met) { met = k; draw(); } }); });
+  return { set: function (r, t) { rows = r; title = t; draw(); } };
+})();
 
 window.exportStats = function() {
   if (!_statsRows.length) return;
@@ -2096,37 +2345,7 @@ window.exportStats = function() {
 };
 
 // ====== BÁO CÁO ======
-document.getElementById("btn-reports").addEventListener("click", () => {
-  if (isGuest()) { showToast("Tài khoản Khách chỉ được xem, không dùng chức năng này."); return; }
-  const now = new Date();
-  document.getElementById("rp-month").value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`;
-  document.getElementById("rp-asof").value = now.toISOString().slice(0,10);
-  document.getElementById("rp-date-wrap").style.display = "block";
-  ensureBxRange();
-  openModal("modal-reports");
-});
-
-// Đặt sẵn ngày mặc định cho báo cáo Bốc xếp + 3 nút tắt (ô đã có trong index.html)
-let _bxQuickBound = false;
-function ensureBxRange() {
-  const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-  const fromEl = document.getElementById("rp-bx-from");
-  const toEl   = document.getElementById("rp-bx-to");
-  if (!fromEl || !toEl) return;
-  const now = new Date();
-  fromEl.value = iso(new Date(now.getFullYear(), now.getMonth(), 1));
-  toEl.value   = iso(new Date(now.getFullYear(), now.getMonth()+1, 0));
-  if (_bxQuickBound) return;
-  _bxQuickBound = true;
-  document.querySelectorAll("[data-bxq]").forEach(b => b.addEventListener("click", () => {
-    const n = new Date(); let f, t;
-    if (b.dataset.bxq === "this")      { f = new Date(n.getFullYear(), n.getMonth(), 1);   t = new Date(n.getFullYear(), n.getMonth()+1, 0); }
-    else if (b.dataset.bxq === "prev") { f = new Date(n.getFullYear(), n.getMonth()-1, 1); t = new Date(n.getFullYear(), n.getMonth(), 0); }
-    else                               { f = new Date(n.getTime() - 6*86400000);            t = n; }
-    fromEl.value = iso(f);
-    toEl.value   = iso(t);
-  }));
-}
+document.getElementById("btn-reports").addEventListener("click", () => showReportView("bc"));
 
 function shipmentsOfMonth(month) {
   // month = "YYYY-MM"; lọc theo period, nếu không có period thì theo stuffingDate
@@ -2302,7 +2521,6 @@ window.reportBocXep = async function() {
   a.click();
   URL.revokeObjectURL(a.href);
 
-  closeModal("modal-reports");
   showToast("Đã xuất Excel Báo cáo Bốc xếp!");
 };
 
@@ -2599,7 +2817,6 @@ window.reportNguonThu = async function() {
   a.click();
   URL.revokeObjectURL(a.href);
 
-  closeModal("modal-reports");
   showToast("Đã xuất file Excel (có khung + công thức)!");
 };
 
@@ -2614,6 +2831,7 @@ function fmtDateVN(str) {
 let calMonth = new Date().getFullYear() + "-" + String(new Date().getMonth()+1).padStart(2,"0");
 
 function showCalendar() {
+  hideReportView();
   document.getElementById("calendar-view").style.display = "block";
   document.getElementById("list-view").style.display = "none";
   renderCutoffWarnings();
@@ -2629,6 +2847,7 @@ window.__searchOpenCustomer = function(name) {
 };
 
 function showListView(month) {
+  hideReportView();
   document.getElementById("calendar-view").style.display = "none";
   document.getElementById("list-view").style.display = "block";
   if (month !== undefined) document.getElementById("filter-month").value = month;
@@ -2961,6 +3180,10 @@ function startData() {
     renderCutoffWarnings();
     syncTopbarWidgets();
     if (document.getElementById("calendar-view").style.display !== "none") renderCalendar();
+    const _rv = document.getElementById("report-view");
+    if (_rv && _rv.style.display !== "none") {
+      if (_rv.dataset.tab === "tk") runStats(); else { bcPreviewNT(); bcPreviewBX(); }
+    }
   }, err => { console.warn("Firestore:", err.message); });
   // 4.0: đọc danh sách khách để báo lô "chưa liên kết khách hàng" (chỉ đọc)
   if (!_unsubCustomers) {
@@ -3203,7 +3426,7 @@ onAuthChange(user => {
       setTimeout(() => showListView(calMonth), 300);
     } else if (location.hash === "#reports" && !isGuest()) {
       history.replaceState(null, "", location.pathname);
-      setTimeout(() => document.getElementById("btn-reports")?.click(), 600);
+      setTimeout(() => showReportView("bc"), 600);
     } else if (location.hash === "#backup" && isAdmin()) {
       history.replaceState(null, "", location.pathname);
       setTimeout(() => downloadBackup(), 600);
@@ -3215,7 +3438,7 @@ onAuthChange(user => {
       setTimeout(() => openDebitNoteSettings(), 600);
     } else if (location.hash === "#stats" && !isGuest()) {
       history.replaceState(null, "", location.pathname);
-      setTimeout(() => openStats(), 600);
+      setTimeout(() => showReportView("tk"), 600);
     } else if (location.hash.startsWith("#kh-")) {
       // 4.0: từ trang Khách hàng "Xem tất cả lô của khách" → danh sách lô, tất cả tháng, lọc theo khách
       const name = decodeURIComponent(location.hash.slice(4));

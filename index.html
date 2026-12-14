@@ -71,20 +71,6 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
   [data-theme="dark"] .cal-tag.ship { color:#7CC4F8; }
   [data-theme="dark"] .cal-tag:hover { filter:brightness(1.2); }
 
-  /* --- Modal Xuất Báo Cáo: mỗi báo cáo 1 thẻ --- */
-  .rp-card { border:0.5px solid var(--border-md); border-radius:var(--radius-md);
-             padding:13px; margin-bottom:11px; background:var(--bg-card); }
-  .rp-card:last-child { margin-bottom:0; }
-  .rp-card-head { display:flex; gap:9px; align-items:flex-start; margin-bottom:11px; }
-  .rp-card-head i { font-size:19px; color:var(--text-muted); flex-shrink:0; margin-top:1px; }
-  .rp-card-title { font-size:13.5px; font-weight:600; }
-  .rp-card-sub { font-size:11px; color:var(--text-muted); margin-top:1px; }
-  .rp-field { display:flex; gap:9px; align-items:center; margin-bottom:8px; }
-  .rp-lbl { width:62px; flex-shrink:0; font-size:12px; color:var(--text-muted); }
-  .rp-field .form-input { flex:1; min-width:0; }
-  .rp-quick { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 10px 71px; }
-  .rp-go { width:100%; justify-content:center; margin-top:3px; }
-  @media (max-width:520px){ .rp-quick { margin-left:0; } }
 </style>
 <link rel="stylesheet" href="css/ui4.css">
 </head>
@@ -126,6 +112,67 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
       <div id="shipment-list" style="position:relative;min-height:200px"><div class="spinner"></div></div>
     </div>
     <div id="shipment-count" class="lh-count" aria-live="polite"></div>
+  </div>
+
+  <!-- VIEW BÁO CÁO VÀ THỐNG KÊ (4.0: thay 2 cửa sổ Báo cáo + Thống kê cũ) -->
+  <div id="report-view" style="display:none">
+    <div class="lh-tb bc-tb">
+      <h1>Báo cáo và Thống kê</h1>
+      <div class="bc-seg" role="tablist" id="bc-seg" aria-label="Chọn phần">
+        <span class="bc-sp" aria-hidden="true"></span>
+        <button type="button" role="tab" data-t="bc" aria-selected="true"><i class="ti ti-file-spreadsheet"></i>Xuất báo cáo</button>
+        <button type="button" role="tab" data-t="tk" aria-selected="false"><i class="ti ti-chart-histogram"></i>Thống kê theo tháng</button>
+      </div>
+    </div>
+
+    <section id="bc-v-bc" class="bc-rp">
+      <article class="bc-card bc-spot">
+        <header><span class="bc-ic"><i class="ti ti-cash"></i></span><div><h2>Báo cáo nguồn thu</h2><p>Doanh thu theo khách hàng, tách đã xuất và dự kiến. Có mã khai báo HQ từ trang Định mức.</p></div></header>
+        <div class="bc-fr"><span class="bc-lb">Tháng</span>
+          <div class="bc-mp"><button type="button" class="bc-ib" id="rp-mprev" aria-label="Tháng trước"><i class="ti ti-chevron-left"></i></button><b id="rp-mlbl">—</b><button type="button" class="bc-ib" id="rp-mnext" aria-label="Tháng sau"><i class="ti ti-chevron-right"></i></button></div>
+          <input type="hidden" id="rp-month">
+        </div>
+        <div class="bc-fr" id="rp-date-wrap"><span class="bc-lb">Tính đến</span><div class="bc-di"><input type="date" class="form-input" id="rp-asof" aria-label="Tính đến ngày"></div></div>
+        <div class="bc-pv" id="rp-pv1"></div>
+        <div class="bc-wn" id="rp-w1" hidden></div>
+        <footer><code id="rp-fn1"></code><button type="button" class="btn btn-primary bc-go" onclick="runBusy(this,()=>reportNguonThu(),'Đang tạo file…')"><i class="ti ti-file-spreadsheet"></i> Xuất Excel nguồn thu</button></footer>
+      </article>
+      <article class="bc-card bc-spot">
+        <header><span class="bc-ic"><i class="ti ti-forklift"></i></span><div><h2>Báo cáo bốc xếp</h2><p>Tổng hợp lô hàng theo ngày đóng hàng: số carton, G.W, CBM, loại cont, số cont, số seal.</p></div></header>
+        <div class="bc-fr"><span class="bc-lb">Khoảng ngày</span><div class="bc-dr"><div class="bc-di"><input type="date" class="form-input" id="rp-bx-from" aria-label="Từ ngày"></div><i class="ti ti-arrow-right"></i><div class="bc-di"><input type="date" class="form-input" id="rp-bx-to" aria-label="Đến ngày"></div></div></div>
+        <div class="bc-fr"><span class="bc-lb"></span><div class="bc-qk" id="rp-qk"><span class="bc-sp2" aria-hidden="true"></span><button type="button" data-bxq="this" aria-pressed="true">Tháng này</button><button type="button" data-bxq="prev" aria-pressed="false">Tháng trước</button><button type="button" data-bxq="7d" aria-pressed="false">7 ngày qua</button></div></div>
+        <div class="bc-pv" id="rp-pv2"></div>
+        <div class="bc-wn" id="rp-w2" hidden></div>
+        <footer><code id="rp-fn2"></code><button type="button" class="btn btn-primary bc-go" onclick="runBusy(this,()=>reportBocXep(),'Đang tạo file…')"><i class="ti ti-file-spreadsheet"></i> Xuất Excel bốc xếp</button></footer>
+      </article>
+    </section>
+
+    <section id="bc-v-tk" hidden>
+      <div class="bc-tkb">
+        <div class="bc-dr"><span class="bc-lb">Từ tháng</span><div class="bc-di"><input type="month" class="form-input" id="st-from" aria-label="Từ tháng"></div><span class="bc-lb">đến</span><div class="bc-di"><input type="month" class="form-input" id="st-to" aria-label="Đến tháng"></div></div>
+        <div class="bc-qk" id="st-qk"><span class="bc-sp2" aria-hidden="true"></span><button type="button" data-n="3" aria-pressed="true">3 tháng gần nhất</button><button type="button" data-n="6" aria-pressed="false">6 tháng</button><button type="button" data-n="12" aria-pressed="false">12 tháng</button><button type="button" data-n="y" aria-pressed="false">Năm nay</button></div>
+        <span style="flex:1"></span>
+        <button type="button" class="btn btn-primary bc-go" onclick="runBusy(this,()=>exportStats(),'Đang tạo file…')"><i class="ti ti-file-spreadsheet"></i> Xuất Excel</button>
+      </div>
+      <div id="stats-result">
+        <div class="bc-kt" id="st-kt"></div>
+        <!-- Lucian UX/UI Prompt #095 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#095 -->
+        <div class="u095">
+          <div class="u095-h">
+            <div><div class="u095-top"><small class="u095-lab">Tổng</small><span class="u095-dl"></span></div><div class="u095-v"><b>0</b><span class="u095-un"></span></div></div>
+            <div class="u095-seg" role="group" aria-label="Chỉ số"><button type="button" aria-pressed="true">TIỀN</button><button type="button" aria-pressed="false">PCS</button><button type="button" aria-pressed="false">LÔ</button><button type="button" aria-pressed="false">THÙNG</button></div>
+          </div>
+          <div class="u095-ch">
+            <div class="u095-grid" aria-hidden="true"></div>
+            <div class="u095-bars" role="group" aria-label="Cột theo tháng"></div>
+            <div class="u095-avg" aria-hidden="true"><span></span></div>
+            <div class="u095-tip" aria-hidden="true"><span></span><small></small></div>
+          </div>
+        </div>
+        <div class="bc-tw"><table class="bc-st" id="st-table"></table></div>
+      </div>
+      <div class="bc-wn" id="st-err" hidden></div>
+    </section>
   </div>
 </div>
 
@@ -271,62 +318,6 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
       <span class="modal-close" onclick="closeModalById('modal-shipmark')"><i class="ti ti-x"></i></span>
     </div>
     <div id="shipmark-body"></div>
-  </div>
-</div>
-
-<!-- MODAL: Chọn báo cáo -->
-<div class="modal-backdrop" id="modal-reports">
-  <div class="modal" style="max-width:520px">
-    <div class="modal-title">
-      Xuất Báo Cáo
-      <span class="modal-close" onclick="closeModalById('modal-reports')"><i class="ti ti-x"></i></span>
-    </div>
-    <div class="rp-card">
-      <div class="rp-card-head">
-        <i class="ti ti-cash"></i>
-        <div>
-          <div class="rp-card-title">Báo cáo nguồn thu</div>
-          <div class="rp-card-sub">Doanh thu theo khách hàng, tách đã xuất / dự kiến</div>
-        </div>
-      </div>
-      <div class="rp-field">
-        <span class="rp-lbl">Tháng</span>
-        <input type="month" class="form-input" id="rp-month">
-      </div>
-      <div class="rp-field" id="rp-date-wrap" style="display:none">
-        <span class="rp-lbl">Tính đến</span>
-        <input type="date" class="form-input" id="rp-asof">
-      </div>
-      <button class="btn btn-primary rp-go" onclick="runBusy(this,()=>reportNguonThu())">
-        <i class="ti ti-file-spreadsheet"></i> Xuất Excel nguồn thu
-      </button>
-    </div>
-
-    <div class="rp-card">
-      <div class="rp-card-head">
-        <i class="ti ti-forklift"></i>
-        <div>
-          <div class="rp-card-title">Báo cáo bốc xếp</div>
-          <div class="rp-card-sub">Tổng hợp lô hàng theo ngày đóng hàng</div>
-        </div>
-      </div>
-      <div class="rp-field">
-        <span class="rp-lbl">Từ ngày</span>
-        <input type="date" class="form-input" id="rp-bx-from">
-      </div>
-      <div class="rp-field">
-        <span class="rp-lbl">Đến ngày</span>
-        <input type="date" class="form-input" id="rp-bx-to">
-      </div>
-      <div class="rp-quick">
-        <button type="button" class="btn btn-sm" data-bxq="this">Tháng này</button>
-        <button type="button" class="btn btn-sm" data-bxq="prev">Tháng trước</button>
-        <button type="button" class="btn btn-sm" data-bxq="7d">7 ngày qua</button>
-      </div>
-      <button class="btn btn-primary rp-go" onclick="runBusy(this,()=>reportBocXep())">
-        <i class="ti ti-file-spreadsheet"></i> Xuất Excel bốc xếp
-      </button>
-    </div>
   </div>
 </div>
 

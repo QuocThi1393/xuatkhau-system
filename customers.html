@@ -24,26 +24,27 @@
 
 <div id="topbar"></div>
 
-<div class="container">
-  <div class="toolbar">
-    <div class="toolbar-left">
-      <span id="customer-count" style="font-size:13px;color:var(--text-muted)">Đang tải...</span>
-    </div>
-    <div class="toolbar-right">
-      <button class="btn btn-primary" id="btn-add-customer">
-        <i class="ti ti-plus"></i> Thêm khách hàng
-      </button>
-    </div>
+<div class="container kh-page">
+  <div class="kh-tb">
+    <h1>Khách hàng</h1>
+    <span id="customer-count" class="kh-cnt">Đang tải...</span>
+    <button class="btn btn-primary" id="btn-add-customer" style="margin-left:auto">
+      <i class="ti ti-plus"></i> Thêm khách hàng
+    </button>
   </div>
-
-  <div id="customer-list">
-    <div class="spinner"></div>
+  <div class="kh-lay">
+    <aside class="kh-ls">
+      <label class="kh-sb"><i class="ti ti-search"></i><input id="kh-q" type="search" placeholder="Tìm tên, HDGC, email, consignee..." aria-label="Tìm khách hàng"></label>
+      <div class="kh-lh">Sắp theo số lô trong tháng</div>
+      <div id="customer-list" class="kh-list" role="listbox" aria-label="Danh sách khách hàng"><div class="spinner"></div></div>
+    </aside>
+    <section id="kh-detail" class="kh-dt" aria-live="polite"></section>
   </div>
 </div>
 
 <!-- MODAL: Thêm / Sửa khách hàng -->
 <div class="modal-backdrop" id="modal-customer">
-  <div class="modal">
+  <div class="modal" style="max-width:720px">
     <div class="modal-title">
       <span id="customer-modal-title">Thêm khách hàng</span>
       <span class="modal-close" onclick="closeModalById('modal-customer')">
@@ -51,8 +52,9 @@
       </span>
     </div>
     <form id="form-customer">
+      <div class="u4-sec"><h3><i class="ti ti-id-badge-2"></i> Thông tin chung</h3>
       <div class="form-group">
-        <label class="form-label">Tên khách hàng *</label>
+        <label class="form-label">Tên khách hàng <b class="rq">*</b></label>
         <input class="form-input" id="fc-name" placeholder="TOYOTSU, FLEX JAPAN..." required>
       </div>
 
@@ -60,6 +62,8 @@
         <label class="form-label">HDGC</label>
         <input class="form-input" id="fc-hdgc" placeholder="HDGC...">
       </div>
+      </div>
+      <div class="u4-sec"><h3><i class="ti ti-building"></i> Bên mua và bên nhận</h3>
 
       <div class="form-group">
         <label class="form-label">MESSRS (bên mua / đặt hàng)</label>
@@ -75,8 +79,8 @@ TEL. 06-6241-2691"></textarea>
 CHUO-KU OSAKA 541-0043 JAPAN"></textarea>
       </div>
 
-      <div style="border-top:0.5px solid var(--border);margin:16px 0;padding-top:12px">
-        <div style="font-size:12px;font-weight:500;color:var(--text-muted);margin-bottom:10px;text-transform:uppercase;letter-spacing:.04em">Email Booking</div>
+      </div>
+      <div class="u4-sec"><h3><i class="ti ti-mail"></i> Email booking</h3>
         <div class="form-group">
           <label class="form-label">Mail To</label>
           <input type="text" class="form-input" id="fc-mailto" placeholder="to@example.com (nhiều mail cách nhau dấu phẩy)">
@@ -91,6 +95,7 @@ CHUO-KU OSAKA 541-0043 JAPAN"></textarea>
         </div>
       </div>
 
+      <div class="u4-sec"><h3><i class="ti ti-notes"></i> Thông tin khác</h3>
       <div class="form-group">
         <label class="form-label">Description (hàng hóa)</label>
         <input class="form-input" id="fc-description" placeholder="SHIRTS, PANTS..." value="SHIRTS">
@@ -99,7 +104,9 @@ CHUO-KU OSAKA 541-0043 JAPAN"></textarea>
         <label class="form-label">Note cố định trong email</label>
         <textarea class="form-textarea" id="fc-note" rows="2" placeholder="Nếu tàu đi từ Cái Mép, chị cho hạ cont ở Đồng Nai Port giúp e!"></textarea>
       </div>
+      </div>
       <div class="form-footer">
+        <span class="u4-kb">Ctrl+Enter: Lưu · Esc: Đóng</span>
         <button type="button" class="btn" onclick="closeModalById('modal-customer')">Hủy</button>
         <button type="submit" class="btn btn-primary" id="fc-submit">
           <i class="ti ti-check"></i> Lưu
@@ -159,7 +166,7 @@ import { db } from "./js/firebase-config.js";
 import { isAdmin, isLoggedIn, logout, onAuthChange } from "./js/auth.js";
 import { initTopbar } from "./js/topbar.js";
 initTopbar("customers");
-import { showToast, openModal, closeModal } from "./js/utils.js";
+import { showToast, openModal, closeModal, normName, loadLcCustomers, uiConfirm, CHECKLIST_STEPS } from "./js/utils.js";
 import {
   collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy, getDocs
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
@@ -167,13 +174,18 @@ import {
 window.closeModalById = closeModal;
 
 let allCustomers = [];
+let allShipments = [];
+let lcCustomers = [];
 let editingId = null;
+let selId = null;          // khách đang xem bên phải
+let pendingHash = location.hash;   // #name=TÊN (mở đúng khách) hoặc #new=TÊN (thêm khách mới, điền sẵn tên)
+const esc = v => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 
 function updateAdminUI() {
   const admin = isAdmin();
   document.getElementById("admin-indicator").style.display = admin ? "flex" : "none";
   document.getElementById("login-label").textContent = admin ? "Đăng xuất" : "Đăng nhập";
-  document.getElementById("btn-add-customer").style.display = admin ? "flex" : "none";
+  document.getElementById("btn-add-customer").style.display = admin ? "" : "none";
   renderList();
 }
 
@@ -190,6 +202,13 @@ document.getElementById("btn-add-customer").addEventListener("click", () => {
   document.getElementById("fc-description").value = "SHIRTS";
   openModal("modal-customer");
 });
+// Mở cửa sổ Thêm khách với tên điền sẵn (từ cảnh báo "Lô chưa liên kết khách hàng")
+function openAddWithName(name) {
+  if (!isAdmin()) return;
+  document.getElementById("btn-add-customer").click();
+  document.getElementById("fc-name").value = name || "";
+  showToast("Đã điền sẵn tên khách từ lô hàng. Kiểm tra lại rồi Lưu.");
+}
 
 document.getElementById("form-customer").addEventListener("submit", async e => {
   e.preventDefault();
@@ -212,7 +231,8 @@ document.getElementById("form-customer").addEventListener("submit", async e => {
       // Check trùng tên
       const dup = allCustomers.find(c => (c.name||"").toLowerCase() === data.name.toLowerCase());
       if (dup) { showToast("Tên khách hàng đã tồn tại! Đổi tên khác."); return; }
-      await addDoc(collection(db, "customers"), { ...data, createdAt: serverTimestamp() });
+      const ref = await addDoc(collection(db, "customers"), { ...data, createdAt: serverTimestamp() });
+      if (ref && ref.id) selId = ref.id;
       showToast("Đã thêm khách hàng!");
     }
     closeModal("modal-customer");
@@ -223,48 +243,158 @@ document.getElementById("form-customer").addEventListener("submit", async e => {
   }
 });
 
+// ===== 4.0: danh sách trái + chi tiết phải =====
+const thisMonth = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`; })();
+const todayIso = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; })();
+const stepDone = (s, id) => { const v = (s.checklist||{})[id]; return v === "done" || v === "skip" || v === true; };
+const lotsOf = c => { const k = normName(c.name); return allShipments.filter(s => (s.orders||[]).some(o => normName(o.customer) === k)); };
+const isDoneLot = s => stepDone(s, 11);
+const dm = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso||""); return m ? `${m[3]}/${m[2]}` : "—"; };
+const initials = n => { const w = String(n||"").trim().split(/\s+/).filter(Boolean); return ((w[0]||"?")[0] + (w.length > 1 ? w[w.length-1][0] : "")).toUpperCase(); };
+function stats(c) {
+  const lots = lotsOf(c);
+  const month = lots.filter(s => s.period === thisMonth).length;
+  const running = lots.filter(s => !isDoneLot(s)).length;
+  const next = lots.filter(s => s.etd && s.etd >= todayIso).sort((a,b) => a.etd.localeCompare(b.etd))[0];
+  const last = lots.filter(s => s.etd).sort((a,b) => b.etd.localeCompare(a.etd))[0];
+  return { lots, month, running, next, last };
+}
+function matchQ(c, q) {
+  if (!q) return true;
+  return [c.name, c.shortName, c.hdgc, c.mailTo, c.mailCc, c.consignee, c.messrs].filter(Boolean).join(" ").toLowerCase().includes(q);
+}
 function renderList() {
-  const admin = isAdmin();
   const container = document.getElementById("customer-list");
-  document.getElementById("customer-count").textContent = allCustomers.length + " khách hàng";
-
+  document.getElementById("customer-count").textContent = allCustomers.length + " khách";
   if (allCustomers.length === 0) {
-    container.innerHTML = `<div class="empty-state"><i class="ti ti-users"></i><p>Chưa có khách hàng nào</p></div>`;
+    container.innerHTML = `<div class="u4-empty"><i class="ti ti-users"></i>Chưa có khách hàng nào</div>`;
+    renderDetail();
     return;
   }
-
-  container.innerHTML = "";
-  allCustomers.forEach(c => {
-    const card = document.createElement("div");
-    card.className = "shipment-card";
-    card.innerHTML = `
-      <div style="padding:14px 16px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start">
-          <div>
-            <div style="font-size:15px;font-weight:500;margin-bottom:4px">${c.name}${c.shortName?` <span style="font-size:12px;color:var(--text-muted)">(${c.shortName})</span>`:""}</div>
-            <div style="font-size:12px;color:var(--text-muted)">${c.hdgc?`HDGC: ${c.hdgc}`:"—"}</div>
-          </div>
-          ${admin ? `<div style="display:flex;gap:6px">
-            <button class="btn btn-sm" onclick="openSiTemplate('${c.id}')" title="SI mẫu cho khách này"><i class="ti ti-file-description"></i> SI mẫu</button>
-            <button class="btn btn-sm" onclick="openEmailTemplate('${c.id}')" title="Email mẫu Booking cho khách này"><i class="ti ti-mail"></i> Email mẫu</button>
-            <button class="btn btn-sm" onclick="copyCustomer('${c.id}')" title="Sao chép khách hàng này"><i class="ti ti-copy"></i></button>
-            <button class="btn btn-sm" onclick="editCustomer('${c.id}')"><i class="ti ti-edit"></i></button>
-            <button class="btn btn-sm btn-danger" onclick="deleteCustomer('${c.id}')"><i class="ti ti-trash"></i></button>
-          </div>` : ""}
-        </div>
-        <div style="margin-top:10px;font-size:12px;color:var(--text-muted);display:grid;grid-template-columns:1fr 1fr;gap:10px">
-          <div><span style="font-weight:500">MESSRS:</span><br><span style="white-space:pre-line;font-size:11px">${c.messrs || "—"}</span></div>
-          <div><span style="font-weight:500">CONSIGNEE:</span><br><span style="white-space:pre-line;font-size:11px">${c.consignee || "—"}</span></div>
-        </div>
-        <div style="margin-top:8px;font-size:11px;color:var(--text-muted)">
-          <div><span style="font-weight:500">To:</span> ${c.mailTo || "—"}</div>
-          <div><span style="font-weight:500">CC:</span> ${c.mailCc || "—"}</div>
-        </div>
-        <div style="margin-top:4px;font-size:11px;color:var(--text-muted)"><b>Description:</b> ${c.description || "—"}</div>
-        ${c.note ? `<div style="font-size:11px;color:var(--text-hint);margin-top:4px"><b>Note:</b> ${c.note}</div>` : ""}
-      </div>`;
-    container.appendChild(card);
-  });
+  const q = (document.getElementById("kh-q").value || "").trim().toLowerCase();
+  const rows = allCustomers.map(c => ({ c, st: stats(c) }))
+    .filter(x => matchQ(x.c, q))
+    .sort((a,b) => (b.st.month - a.st.month) || (b.st.lots.length - a.st.lots.length) || String(a.c.name).localeCompare(String(b.c.name)));
+  if (!selId || !allCustomers.some(c => c.id === selId)) selId = rows[0]?.c.id || allCustomers[0].id;
+  container.innerHTML = rows.length ? rows.map(({c, st}) => `
+    <button type="button" class="kh-ci${c.id === selId ? " on" : ""}" role="option" aria-selected="${c.id === selId}" data-id="${c.id}" title="${esc(c.name)}">
+      <span class="av">${esc(initials(c.name))}</span>
+      <b>${esc(c.name)}</b>
+      <small>${esc([c.hdgc ? "HDGC " + c.hdgc : "", c.shortName].filter(Boolean).join(" · ") || "—")}</small>
+      <em class="${st.month ? "" : "z"}" title="${st.month} lô trong tháng này">${st.month} lô</em>
+    </button>`).join("") : `<div class="u4-empty"><i class="ti ti-search"></i>Không tìm thấy khách nào</div>`;
+  renderDetail();
+}
+function copyBtn(text, label = "Sao chép") {
+  return text ? `<button type="button" class="kh-cp" data-cp="${esc(text)}"><i class="ti ti-copy"></i> <span>${label}</span></button>` : "";
+}
+function mailChips(v) {
+  const list = String(v||"").split(/[;,]/).map(x => x.trim()).filter(Boolean);
+  return list.length ? list.map(m => `<span class="kh-em">${esc(m)}</span>`).join("") : `<span class="kh-none">Chưa có</span>`;
+}
+function renderDetail() {
+  const box = document.getElementById("kh-detail");
+  const c = allCustomers.find(x => x.id === selId);
+  if (!c) { box.innerHTML = `<div class="u4-empty"><i class="ti ti-user-search"></i>Chọn một khách bên trái để xem chi tiết</div>`; return; }
+  const admin = isAdmin();
+  const st = stats(c);
+  const k = normName(c.name);
+  const lcLinked = lcCustomers.some(x => normName(x.linkedCustomer) === k);
+  const tpls = [
+    ["SI mẫu", !!(c.siTemplate && Object.keys(c.siTemplate).length), admin ? `openSiTemplate('${c.id}')` : ""],
+    ["Email mẫu booking", !!(c.emailTemplate && (c.emailTemplate.subject || c.emailTemplate.body)), admin ? `openEmailTemplate('${c.id}')` : ""],
+    ["Debit Note mẫu", !!(c.debitNoteTemplate && Object.keys(c.debitNoteTemplate).length), ""],
+    ["Khách LC", lcLinked, ""],
+  ];
+  const recent = st.lots.slice().sort((a,b) => (b.etd||b.stuffingDate||"").localeCompare(a.etd||a.stuffingDate||"")).slice(0, 5);
+  const prog = s => CHECKLIST_STEPS.filter(x => stepDone(s, x.id)).length;
+  box.innerHTML = `
+    <div class="kh-hd">
+      <span class="av3">${esc(initials(c.name))}</span>
+      <div class="kh-ht"><h2>${esc(c.name)}</h2>
+        <div class="m">${c.hdgc ? `<span>HDGC ${esc(c.hdgc)}</span>` : ""}${c.shortName ? `<span>Tên trong Subject: ${esc(c.shortName)}</span>` : ""}</div></div>
+      ${admin ? `<div class="act">
+        <button class="btn btn-sm" onclick="openSiTemplate('${c.id}')"><i class="ti ti-file-description"></i> SI mẫu</button>
+        <button class="btn btn-sm" onclick="openEmailTemplate('${c.id}')"><i class="ti ti-mail"></i> Email mẫu</button>
+        <button class="btn btn-sm" onclick="editCustomer('${c.id}')"><i class="ti ti-edit"></i> Sửa</button>
+        <span class="kh-more"><button class="btn btn-sm" aria-label="Thêm thao tác" aria-haspopup="menu" onclick="khMore(event)"><i class="ti ti-dots"></i></button>
+          <span class="kh-mn" role="menu" hidden>
+            <button role="menuitem" onclick="copyCustomer('${c.id}')"><i class="ti ti-copy"></i> Sao chép khách</button>
+            <button role="menuitem" class="red" onclick="deleteCustomer('${c.id}')"><i class="ti ti-trash"></i> Xóa khách</button>
+          </span></span>
+      </div>` : ""}
+    </div>
+    <div class="kh-st4">
+      <div><b>${st.month}</b><span>Lô tháng ${thisMonth.slice(5)}</span></div>
+      <div><b>${st.running}</b><span>Lô đang chạy</span></div>
+      <div><b>${st.next ? dm(st.next.etd) : (st.last ? dm(st.last.etd) : "—")}</b><span>${st.next ? "Tàu chạy gần nhất" : "Tàu chạy gần đây"}</span></div>
+    </div>
+    <div class="kh-sec"><h3><i class="ti ti-building"></i> Bên mua và bên nhận</h3>
+      <div class="kh-two">
+        <div class="kh-ad"><div class="k">Messrs (bên mua, đặt hàng)</div>${copyBtn(c.messrs)}<pre>${esc(c.messrs || "—")}</pre></div>
+        <div class="kh-ad"><div class="k">Consignee (bên nhận hàng)</div>${copyBtn(c.consignee)}<pre>${esc(c.consignee || "—")}</pre></div>
+      </div></div>
+    <div class="kh-sec"><h3><i class="ti ti-mail"></i> Email booking</h3>
+      <div class="kh-ml"><span>To</span><div class="chips">${mailChips(c.mailTo)}</div>${copyBtn(c.mailTo)}</div>
+      <div class="kh-ml"><span>CC</span><div class="chips">${mailChips(c.mailCc)}</div>${copyBtn(c.mailCc)}</div>
+    </div>
+    <div class="kh-sec"><h3><i class="ti ti-notes"></i> Thông tin khác</h3>
+      <div class="kh-kv"><span>Mô tả hàng</span><b>${esc(c.description || "—")}</b><span>Ghi chú trong email</span><b>${esc(c.note || "—")}</b></div>
+    </div>
+    <div class="kh-sec"><h3><i class="ti ti-template"></i> Mẫu đã lưu cho khách</h3>
+      <div class="kh-tpl">${tpls.map(([lb, on, act]) => `<${act ? `button type="button" onclick="${act}"` : "span"} class="${on ? "on" : ""}"><i class="ti ti-${on ? "circle-check" : "circle-dashed"}"></i> ${lb}${on ? "" : " (chưa có)"}</${act ? "button" : "span"}>`).join("")}</div>
+    </div>
+    <div class="kh-sec"><h3><i class="ti ti-package"></i> Lô gần đây <a class="kh-all" href="index.html#kh-${encodeURIComponent(c.name)}">Xem tất cả lô của khách <i class="ti ti-arrow-right"></i></a></h3>
+      ${recent.length ? recent.map(s => { const n = prog(s); return `<a class="kh-rs" href="index.html#kh-${encodeURIComponent(c.name)}">
+        <b>${esc(s.invoiceNo || "Chưa có INV")}</b><em>${esc(s.container || "?")}</em><small>${s.etd ? (s.etd < todayIso ? "Tàu đã chạy " : "Tàu chạy ") + dm(s.etd) : "Chưa có ETD"}</small>
+        <span class="bar"><i style="width:${n * 10}%"></i></span><span class="pc">${n}/10</span></a>`; }).join("")
+        : `<div class="kh-none" style="padding:4px 0 8px">Chưa có lô nào</div>`}
+    </div>`;
+}
+window.khMore = function(e) {
+  e.stopPropagation();
+  const mn = e.currentTarget.nextElementSibling;
+  const show = mn.hidden;
+  document.querySelectorAll(".kh-mn").forEach(x => x.hidden = true);
+  mn.hidden = !show;
+};
+document.addEventListener("click", e => {
+  if (!e.target.closest(".kh-more")) document.querySelectorAll(".kh-mn").forEach(x => x.hidden = true);
+  const cp = e.target.closest(".kh-cp");
+  if (cp) {
+    const t = cp.dataset.cp;
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).catch(() => {
+      const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (x) {} ta.remove();
+    });
+    cp.classList.add("ok"); cp.querySelector("span").textContent = "Đã chép";
+    clearTimeout(cp._t); cp._t = setTimeout(() => { cp.classList.remove("ok"); cp.querySelector("span").textContent = "Sao chép"; }, 1500);
+  }
+});
+document.getElementById("customer-list").addEventListener("click", e => {
+  const b = e.target.closest(".kh-ci"); if (!b) return;
+  selId = b.dataset.id; renderList();
+  document.querySelector(`.kh-ci[data-id="${selId}"]`)?.focus();
+});
+document.getElementById("customer-list").addEventListener("keydown", e => {
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  const items = [...document.querySelectorAll(".kh-ci")];
+  const i = items.findIndex(x => x.dataset.id === selId);
+  const n = items[Math.max(0, Math.min(items.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
+  if (n) { e.preventDefault(); selId = n.dataset.id; renderList(); document.querySelector(`.kh-ci[data-id="${selId}"]`)?.focus(); }
+});
+document.getElementById("kh-q").addEventListener("input", () => { selId = null; renderList(); });
+// Mở đúng khách theo đường link (#name=...) hoặc thêm khách mới (#new=...)
+function applyHash() {
+  if (!pendingHash || !allCustomers.length) return;
+  const h = pendingHash; pendingHash = "";
+  const m = /^#(name|new)=(.*)$/.exec(h);
+  if (!m) return;
+  const name = decodeURIComponent(m[2]);
+  history.replaceState(null, "", location.pathname);
+  const hit = allCustomers.find(c => normName(c.name) === normName(name));
+  if (hit) { selId = hit.id; renderList(); if (m[1] === "name") return; showToast(`Khách "${hit.name}" đã có trong danh sách.`); return; }
+  if (m[1] === "new") openAddWithName(name);
+  else showToast(`Chưa có khách "${name}" trong danh sách.`);
 }
 
 window.editCustomer = function(id) {
@@ -303,7 +433,9 @@ window.copyCustomer = function(id) {
 };
 
 window.deleteCustomer = async function(id) {
-  if (!confirm("Xóa khách hàng này?")) return;
+  const c = allCustomers.find(x => x.id === id);
+  const n = c ? lotsOf(c).length : 0;
+  if (!await uiConfirm(`Xóa khách hàng "${c?.name || ""}"?` + (n ? ` Khách này đang có ${n} lô hàng: các lô đó sẽ thành "chưa liên kết khách hàng".` : ""), { title: "Xóa khách hàng?", danger: true, okText: "Xóa" })) return;
   await deleteDoc(doc(db, "customers", id));
   showToast("Đã xóa khách hàng!");
 };
@@ -534,7 +666,14 @@ function startData() {
   _unsub = onSnapshot(q, snap => {
     allCustomers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderList();
+    applyHash();
   }, err => { console.warn("Firestore:", err.message); });
+  // 4.0: đọc lô hàng (chỉ đọc) để đếm số lô, lô gần đây của từng khách
+  onSnapshot(collection(db, "shipments"), snap => {
+    allShipments = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderList();
+  }, err => { console.warn("Firestore shipments:", err.message); });
+  loadLcCustomers(db).then(l => { lcCustomers = l || []; renderDetail(); });
 }
 
 onAuthChange(user => {

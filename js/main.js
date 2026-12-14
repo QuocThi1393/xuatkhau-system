@@ -3216,6 +3216,18 @@ onAuthChange(user => {
     } else if (location.hash === "#stats" && !isGuest()) {
       history.replaceState(null, "", location.pathname);
       setTimeout(() => openStats(), 600);
+    } else if (location.hash.startsWith("#kh-")) {
+      // 4.0: từ trang Khách hàng "Xem tất cả lô của khách" → danh sách lô, tất cả tháng, lọc theo khách
+      const name = decodeURIComponent(location.hash.slice(4));
+      history.replaceState(null, "", location.pathname);
+      setTimeout(() => {
+        document.getElementById("filter-month").value = "";
+        document.getElementById("filter-status").value = "";
+        showListView("");
+        const sel = document.getElementById("filter-customer");
+        const opt = [...sel.options].find(o => o.value && normName(o.value) === normName(name));
+        if (opt) { sel.value = opt.value; renderList(); }
+      }, 900);
     } else if (location.hash.startsWith("#search-")) {
       const q = decodeURIComponent(location.hash.slice(8));
       history.replaceState(null, "", location.pathname);

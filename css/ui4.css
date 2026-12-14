@@ -848,3 +848,83 @@ html.ui4 .u4-ebar .btn, html.ui4 .u4-tpl .btn, html.ui4 .u4-warnbar .btn { white
 .lh-st .tdb { position:absolute; top:7px; left:-12px; width:12px; height:2px; background:var(--today); pointer-events:none; z-index:1; }
 .lh-st .tdb b { position:absolute; right:100%; top:50%; transform:translateY(-50%); font-size:12px; font-weight:500; color:#fff; background:var(--today); border-radius:4px; padding:0 5px; line-height:17px; white-space:nowrap; }
 html.ui4[data-theme="dark"] .lh-st .tdb b { color:#1A0D0A; }
+
+/* ===== 4.0 đợt 3: trang Khách hàng ===== */
+html.ui4 .kh-page { max-width:none; }
+.kh-tb { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+.kh-tb h1 { font-size:20px; font-weight:600; margin:0; color:var(--ink); }
+.kh-cnt { font-size:13px; color:var(--muted); }
+.kh-lay { display:grid; grid-template-columns:340px minmax(0,1fr); gap:16px; align-items:start; }
+.kh-ls { background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden; position:sticky; top:72px; max-height:calc(100vh - 150px); display:flex; flex-direction:column; }
+.kh-sb { display:flex; align-items:center; gap:8px; margin:12px; height:38px; padding:0 12px; border:1px solid var(--line2); border-radius:10px; background:var(--band); color:var(--muted); }
+.kh-sb:focus-within { border-color:var(--pri); background:var(--surface); box-shadow:0 0 0 3px var(--soft); }
+.kh-sb input { flex:1; border:0; outline:0; background:none; height:36px; font:inherit; font-size:13px; color:var(--ink); min-width:0; }
+.kh-lh { font-size:12px; color:var(--muted); padding:0 16px 6px; }
+.kh-list { overflow:auto; padding:0 8px 8px; }
+.kh-ci { display:grid; grid-template-columns:36px minmax(0,1fr) auto; gap:2px 10px; align-items:center; width:100%; border:0; background:none; text-align:left; padding:8px; border-radius:10px; transition:background .12s; cursor:pointer; font:inherit; color:var(--ink); }
+.kh-ci:hover { background:var(--hover); }
+.kh-ci.on { background:var(--soft); }
+.kh-ci:focus-visible { outline:2px solid var(--pri); outline-offset:-2px; }
+.kh-ci .av { grid-row:1/3; width:36px; height:36px; border-radius:9px; background:var(--band); color:var(--pri); display:grid; place-items:center; font-weight:600; font-size:12px; border:1px solid var(--line); }
+.kh-ci.on .av { background:var(--surface); }
+.kh-ci b { font-weight:600; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.kh-ci small { grid-column:2; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.kh-ci em { grid-row:1/3; grid-column:3; font-style:normal; font-size:12px; font-weight:500; color:var(--pri); background:var(--soft); border-radius:10px; padding:0 7px; white-space:nowrap; }
+.kh-ci.on em { background:var(--surface); }
+.kh-ci em.z { background:none; color:var(--faint); font-weight:400; }
+.kh-dt { background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden; min-height:300px; }
+.kh-hd { display:flex; align-items:flex-start; gap:14px; padding:18px 20px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+.kh-hd .av3 { width:48px; height:48px; border-radius:12px; background:var(--pri); color:var(--on-pri); display:grid; place-items:center; font-weight:600; font-size:16px; flex:none; }
+.kh-ht { min-width:0; flex:1; }
+.kh-hd h2 { margin:0; font-size:20px; font-weight:600; color:var(--ink); }
+.kh-hd .m { font-size:12px; color:var(--muted); margin-top:2px; display:flex; gap:12px; flex-wrap:wrap; }
+.kh-hd .act { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.kh-more { position:relative; }
+.kh-mn { position:absolute; right:0; top:calc(100% + 4px); z-index:20; background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:0 12px 32px rgba(14,21,17,.18); padding:6px; min-width:180px; display:flex; flex-direction:column; }
+.kh-mn[hidden] { display:none; }
+.kh-mn button { display:flex; gap:8px; align-items:center; border:0; background:none; font:inherit; font-size:13px; color:var(--ink); padding:0 10px; height:34px; border-radius:8px; cursor:pointer; text-align:left; }
+.kh-mn button:hover { background:var(--hover); }
+.kh-mn button.red { color:var(--today); }
+.kh-mn button.red:hover { background:var(--todaybg); }
+.kh-st4 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px; background:var(--line); border-bottom:1px solid var(--line); }
+.kh-st4 div { background:var(--surface); padding:12px 20px; }
+.kh-st4 b { display:block; font-size:20px; font-weight:600; color:var(--ink); }
+.kh-st4 span { font-size:12px; color:var(--muted); }
+.kh-sec { padding:16px 20px; border-bottom:1px solid var(--line); }
+.kh-sec:last-child { border-bottom:0; }
+.kh-sec h3 { margin:0 0 10px; font-size:13px; font-weight:600; display:flex; align-items:center; gap:6px; color:var(--ink); }
+.kh-sec h3 > i { color:var(--muted); font-size:16px; }
+.kh-two { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.kh-ad { position:relative; border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:var(--band); min-height:84px; }
+.kh-ad .k { font-size:12px; font-weight:500; color:var(--muted); margin-bottom:4px; }
+.kh-ad pre { margin:0; font:12.5px/1.55 'Be Vietnam Pro',system-ui,sans-serif; white-space:pre-wrap; color:var(--ink); }
+.kh-cp { position:absolute; top:6px; right:6px; height:28px; border:1px solid var(--line); background:var(--surface); border-radius:7px; padding:0 8px; font:inherit; font-size:12px; display:flex; align-items:center; gap:4px; color:var(--muted); cursor:pointer; }
+.kh-cp:hover { color:var(--pri); border-color:var(--pri); }
+.kh-cp.ok { color:var(--done); border-color:var(--done); }
+.kh-ml { display:grid; grid-template-columns:44px minmax(0,1fr) auto; gap:8px; align-items:start; margin-bottom:8px; }
+.kh-ml > span { font-size:12px; font-weight:500; color:var(--muted); padding-top:3px; }
+.kh-ml .kh-cp { position:static; }
+.kh-ml .chips { display:flex; flex-wrap:wrap; gap:6px; }
+.kh-em { font-size:12px; background:var(--band); border:1px solid var(--line); border-radius:14px; padding:2px 10px; color:var(--ink); }
+.kh-none { font-size:12px; color:var(--faint); }
+.kh-kv { display:grid; grid-template-columns:150px minmax(0,1fr); gap:6px 12px; font-size:13px; }
+.kh-kv span { color:var(--muted); } .kh-kv b { font-weight:500; color:var(--ink); }
+.kh-tpl { display:flex; flex-wrap:wrap; gap:6px; }
+.kh-tpl > * { display:inline-flex; align-items:center; gap:5px; font:inherit; font-size:12px; border:1px solid var(--line); background:var(--band); color:var(--faint); border-radius:14px; padding:2px 10px; }
+.kh-tpl > .on { color:var(--ink); border-color:var(--line2); background:var(--surface); }
+.kh-tpl > .on i { color:var(--done); }
+.kh-tpl > button { cursor:pointer; } .kh-tpl > button:hover { border-color:var(--pri); color:var(--pri); }
+.kh-all { margin-left:auto; font-weight:500; color:var(--pri); text-decoration:none; display:inline-flex; gap:4px; align-items:center; font-size:13px; }
+.kh-all:hover { text-decoration:underline; }
+.kh-rs { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--track); text-decoration:none; color:var(--ink); }
+.kh-rs:first-of-type { border-top:0; }
+.kh-rs:hover b { color:var(--pri); }
+.kh-rs b { font-weight:600; font-size:13px; }
+.kh-rs em { font-style:normal; font-size:11px; font-weight:600; background:var(--soft); color:var(--pri); border-radius:5px; padding:0 6px; }
+.kh-rs small { font-size:12px; color:var(--muted); }
+.kh-rs .bar { width:90px; height:5px; border-radius:3px; background:var(--track); overflow:hidden; margin-left:auto; }
+.kh-rs .bar i { display:block; height:100%; background:var(--done); }
+.kh-rs .pc { font-size:12px; width:36px; text-align:right; }
+@media (max-width:1100px) { .kh-lay { grid-template-columns:minmax(0,1fr); } .kh-ls { position:static; max-height:360px; } .kh-two { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:640px) { .kh-st4 div { padding:10px 12px; } .kh-kv { grid-template-columns:1fr; } }
+.kh-tb { flex-wrap:wrap; } .kh-tb .btn { white-space:nowrap; }

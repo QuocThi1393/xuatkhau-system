@@ -79,54 +79,69 @@ window.openSI = async function(shipId) {
   const fwdOptionsHTML = allFwd.map(f=>`<option value="${f.id}" ${def.forwarderId===f.id?"selected":""}>${f.name}</option>`).join("");
   const fwdBlockHTML = matchedFwd.length === 1
     ? `<input type="hidden" id="si-forwarder" value="${matchedFwd[0].id}">
-       <div style="font-size:13px;padding:8px 0;color:var(--text-muted)">Tự động: <b>${matchedFwd[0].name}</b> <span style="font-size:11px">(khách này chỉ có 1 forwarder)</span></div>`
+       <div class="u4-auto"><i class="ti ti-truck"></i><span>${matchedFwd[0].name}</span><em><i class="ti ti-link"></i> Tự chọn theo khách</em></div>`
     : `<select class="form-select" id="si-forwarder">
          <option value="">${matchedFwd.length ? "— Chọn forwarder —" : "— Chưa gán forwarder cho khách này, chọn tay —"}</option>
          ${fwdOptionsHTML}
        </select>`;
 
   const showLcField = siIsLcCust(custName, s, await loadLcCustomers(db));
+  const siSub = document.getElementById("si-sub");
+  if (siSub) siSub.textContent = [custName, fullPort(s.port), s.container, s.invoiceNo ? "INV " + s.invoiceNo : ""].filter(Boolean).join(" · ");
+  const billBtn = (v, lb) => `<button type="button" data-v="${v}" aria-pressed="${def.billType===v}">${lb}</button>`;
 
   document.getElementById("si-form-body").innerHTML = `
-    <div class="form-group">
-      <label class="form-label">Forwarder (TO:)</label>
-      ${fwdBlockHTML}
-    </div>
-    <div class="form-group">
-      <label class="form-label">ATTN</label>
-      <input class="form-input" id="si-attn" value="${(def.attnText||"").replace(/"/g,"&quot;")}" placeholder="TRALINKS CO.,LTD Docs Team">
-    </div>
-    <div class="form-group">
-      <label class="form-label">SHIPPER</label>
-      <textarea class="form-textarea" id="si-shipper" rows="4">${def.shipperText}</textarea>
-    </div>
-    <div class="form-group"><label class="form-label">CONSIGNEE</label><textarea class="form-textarea" id="si-consignee" rows="4">${def.consigneeText}</textarea></div>
-    <div class="form-group"><label class="form-label">NOTIFY PARTY</label><textarea class="form-textarea" id="si-notify" rows="4">${def.notifyText}</textarea></div>
-    <div class="form-group">
-      <label class="form-label">Tên hàng (Goods Description)</label>
-      <input class="form-input" id="si-goods" value="${def.goodsDescription}">
-    </div>
-    ${showLcField ? `<div class="form-group">
-      <label class="form-label">Thông tin L/C</label>
-      <textarea class="form-textarea" id="si-lcno" rows="3" placeholder="CONTRACT NO. NPTC/TOSG-2026/007/011
-L/C NO. LC002200003063">${(def.lcNo||"")}</textarea>
-    </div>` : `<input type="hidden" id="si-lcno" value="">`}
-    <div class="form-row">
-      <div class="form-group">
-        <label class="form-label">Loại Bill</label>
-        <select class="form-select" id="si-billtype">
-          <option value="SURRENDERED" ${def.billType==="SURRENDERED"?"selected":""}>SURRENDERED B/L</option>
-          <option value="SEAWAY" ${def.billType==="SEAWAY"?"selected":""}>SEAWAY BILL</option>
-          <option value="AIRWAY" ${def.billType==="AIRWAY"?"selected":""}>AIRWAY BILL</option>
-        </select>
+    ${(s.shipMark||"").trim() ? "" : `<div class="u4-warnbar"><i class="ti ti-tag-off"></i><span>Lô này chưa có Shipping mark. Vẫn xuất được, SI sẽ để trống phần Marks.</span>
+      <button type="button" class="btn btn-sm" onclick="closeModalById('modal-si');openShipMark('${shipId}')"><i class="ti ti-tag"></i> Nhập shipping mark</button></div>`}
+    <div class="u4-sec"><h3><i class="ti ti-send"></i> Gửi tới</h3>
+      <div class="u4-g2">
+        <div class="form-group"><label class="form-label" for="si-forwarder">Forwarder (TO:)</label>${fwdBlockHTML}</div>
+        <div class="form-group"><label class="form-label" for="si-attn">ATTN</label>
+          <input class="form-input" id="si-attn" value="${(def.attnText||"").replace(/"/g,"&quot;")}" placeholder="TRALINKS CO.,LTD Docs Team"></div>
       </div>
-      <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;margin-top:22px"><input type="checkbox" id="si-freight" ${def.freightCollect?"checked":""}> Freight Collect</label>
     </div>
-    <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="si-itemlist" ${def.showItemList?"checked":""}> Hiện danh sách Contract/Style</label>
+    <div class="u4-sec"><h3><i class="ti ti-users"></i> Các bên trên B/L</h3>
+      <div class="u4-g3">
+        <div class="form-group"><label class="form-label" for="si-shipper">SHIPPER</label><textarea class="form-textarea u4-mono" id="si-shipper" rows="5">${def.shipperText}</textarea></div>
+        <div class="form-group"><label class="form-label" for="si-consignee">CONSIGNEE</label><textarea class="form-textarea u4-mono" id="si-consignee" rows="5">${def.consigneeText}</textarea></div>
+        <div class="form-group"><label class="form-label u4-lbx" for="si-notify">NOTIFY PARTY <button type="button" class="u4-lnk" id="si-same"><i class="ti ti-copy"></i> Giống Consignee</button></label><textarea class="form-textarea u4-mono" id="si-notify" rows="5">${def.notifyText}</textarea></div>
+      </div>
+    </div>
+    <div class="u4-sec"><h3><i class="ti ti-package"></i> Hàng hóa và bill</h3>
+      <div class="u4-g2">
+        <div class="form-group"><label class="form-label" for="si-goods">Tên hàng (Goods Description)</label>
+          <input class="form-input" id="si-goods" value="${def.goodsDescription}"></div>
+        <div class="form-group"><label class="form-label">Loại bill</label>
+          <input type="hidden" id="si-billtype" value="${def.billType}">
+          <div class="u4-seg u4-seg-l" id="si-bill-seg">${billBtn("SURRENDERED","Surrendered B/L")}${billBtn("SEAWAY","Seaway bill")}${billBtn("AIRWAY","Airway bill")}</div></div>
+      </div>
+      ${showLcField ? `<div class="form-group" style="margin-bottom:10px">
+        <label class="form-label" for="si-lcno">Thông tin L/C</label>
+        <textarea class="form-textarea u4-mono" id="si-lcno" rows="3" placeholder="CONTRACT NO. NPTC/TOSG-2026/007/011
+L/C NO. LC002200003063">${(def.lcNo||"")}</textarea>
+      </div>` : `<input type="hidden" id="si-lcno" value="">`}
+      <div class="u4-g2">
+        <label class="u4-sw"><input type="checkbox" role="switch" id="si-freight" ${def.freightCollect?"checked":""}><span></span> Freight Collect</label>
+        <label class="u4-sw"><input type="checkbox" role="switch" id="si-itemlist" ${def.showItemList?"checked":""}><span></span> Hiện danh sách Contract/Style <small>(trên SI)</small></label>
+      </div>
+      <p class="u4-note" style="margin:0 0 10px"><i class="ti ti-info-circle"></i> Ô "Thông tin L/C" chỉ hiện khi lô thuộc khách LC hoặc đã gán LC. Lô AIR tự chọn Airway bill.</p>
+    </div>
     <div class="form-footer">
+      <span class="u4-kb">Ctrl+Enter: Lưu và xuất</span>
       <button type="button" class="btn" onclick="closeModalById('modal-si')">Hủy</button>
-      <button type="button" class="btn btn-primary" onclick="runBusy(this,()=>saveSI('${shipId}'))"><i class="ti ti-file-export"></i> Lưu & Xuất SI</button>
+      <button type="button" class="btn btn-primary" onclick="runBusy(this,()=>saveSI('${shipId}'))"><i class="ti ti-file-export"></i> Lưu và xuất SI</button>
     </div>`;
+  document.getElementById("si-bill-seg").addEventListener("click", e => {
+    const b = e.target.closest("button[data-v]"); if (!b) return;
+    document.getElementById("si-billtype").value = b.dataset.v;
+    document.querySelectorAll("#si-bill-seg button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    b.closest(".modal-backdrop")?.setAttribute("data-dirty", "1");
+  });
+  document.getElementById("si-same").addEventListener("click", () => {
+    const n = document.getElementById("si-notify");
+    n.value = document.getElementById("si-consignee").value;
+    n.dispatchEvent(new Event("input", { bubbles:true }));
+  });
   openModal("modal-si");
 };
 
@@ -528,104 +543,75 @@ window.openCODraft = async function(shipId, type) {
   const shipperDef = coShipperDefault(s);
   document.getElementById("co-draft-title").textContent = `Xem lại Draft CO ${CO_TYPE_LABEL[type]}`;
 
+  // 4.0: khung mới — đổi loại CO ngay trong cửa sổ, bảng gộp HS code, ô số theo mẫu CO (id ô và cách xuất giữ nguyên)
+  const coSub = document.getElementById("co-draft-sub");
+  if (coSub) coSub.textContent = [custName, fullPort(s.port), s.invoiceNo ? "INV " + s.invoiceNo : ""].filter(Boolean).join(" · ");
+  const coEsc = v => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;");
+  const coN = t => coFilterOrders(s, t).length;
+  const coTypeBtn = (t, lb) => { const n = coN(t); return `<button type="button" aria-pressed="${t===type}" ${n && t!==type ? `onclick="openCODraft('${shipId}','${t}')"` : ""} ${!n && t!==type ? "disabled" : ""}>${lb} · ${n} dòng</button>`; };
+  const uniq = (arr, k) => [...new Set(arr.map(o => o[k]).filter(Boolean))].join(", ");
+  const grpRows = groups.map(g => `<tr><td><b>${coEsc(g.hsCode || "—")}</b></td><td>${coEsc(uniq(g.lines,"contract"))}</td><td>${coEsc(uniq(g.lines,"index"))}</td><td>${coEsc(uniq(g.lines,"items"))}</td>
+      <td class="r">${g.lines.reduce((a,o)=>a+(parseFloat(o.ctns)||0),0).toLocaleString("en-US")}</td><td class="r">${g.lines.reduce((a,o)=>a+(parseFloat(o.qty)||0),0).toLocaleString("en-US")}</td></tr>`).join("");
+  const nb = n => `<em class="u4-nb">${n}</em>`;
+  const ck = (id, lb, on) => `<label class="u4-ck"><input type="checkbox" id="${id}" ${on ? "checked" : ""}> ${lb}</label>`;
+  const head = `
+      <div class="u4-cotype"><span>Loại CO:</span><span class="u4-seg">${coTypeBtn("RCEP","RCEP")}${coTypeBtn("AJ","AJ")}<button type="button" disabled>Form D · sắp có</button></span>
+        <small>Chỉ lấy dòng hàng có C/O FORM = ${CO_TYPE_LABEL[type]}</small></div>
+      <div class="u4-sec"><h3><i class="ti ti-list-numbers"></i> Hàng sẽ in, gộp theo HS code <small>${groups.length} nhóm</small></h3>
+        <div class="u4-cogt"><table><thead><tr><th>HS code</th><th>Contract</th><th>Index</th><th>Items</th><th class="r">CTNs</th><th class="r">PCS</th></tr></thead><tbody>${grpRows}</tbody></table></div>
+      </div>`;
+  const ship = `
+      <div class="u4-sec"><h3><i class="ti ti-ship"></i> Vận chuyển</h3>
+        <div class="u4-g3">
+          <div class="form-group"><label class="form-label" for="cod-depdate">Departure date</label><input class="form-input" id="cod-depdate" value="${coFmtDepDate(s.etd)}"></div>
+          <div class="form-group"><label class="form-label" for="cod-vessel">Vessel</label><input class="form-input" id="cod-vessel" value="${(s.vessel||"").replace(/"/g,"&quot;")}"></div>
+          <div class="form-group"><label class="form-label" for="cod-pod">Port of discharge</label><input class="form-input" id="cod-pod" value="${fullPort(s.port)}, JAPAN"></div>
+        </div>
+      </div>`;
+  const foot = `
+      <div class="form-footer">
+        <span class="u4-kb">Ô số trùng với ô trên mẫu CO · Ctrl+Enter: Xuất</span>
+        <button type="button" class="btn" onclick="closeModalById('modal-co-draft')">Hủy</button>
+        <button type="button" class="btn btn-primary" onclick="runBusy(this,()=>confirmExportCO())"><i class="ti ti-certificate"></i> Xuất Draft CO</button>
+      </div>`;
+
   if (type === "AJ") {
-    document.getElementById("co-draft-body").innerHTML = `
-      <div class="form-group">
-        <label class="form-label">1. Goods Consigned from (Shipper)</label>
-        <textarea class="form-textarea" id="cod-shipper" rows="3">${shipperDef}</textarea>
-      </div>
-      <div class="form-group">
-        <label class="form-label">2. Goods Consigned to (Consignee)</label>
-        <textarea class="form-textarea" id="cod-consignee" rows="3">${consigneeText}</textarea>
-      </div>
-      <div class="form-row-3">
-        <div class="form-group"><label class="form-label">Departure Date</label><input class="form-input" id="cod-depdate" value="${coFmtDepDate(s.etd)}"></div>
-        <div class="form-group"><label class="form-label">Vessel</label><input class="form-input" id="cod-vessel" value="${(s.vessel||"").replace(/"/g,"&quot;")}"></div>
-        <div class="form-group"><label class="form-label">Port of Discharge</label><input class="form-input" id="cod-pod" value="${fullPort(s.port)}, JAPAN"></div>
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label">Tên hàng (box 7)</label>
-          <input class="form-input" id="cod-goods" value="${goodsDescription}">
+    document.getElementById("co-draft-body").innerHTML = head + `
+      <div class="u4-sec"><h3><i class="ti ti-users"></i> Các bên</h3>
+        <div class="u4-g2">
+          <div class="form-group"><label class="form-label" for="cod-shipper">${nb(1)} Goods consigned from (Shipper)</label><textarea class="form-textarea u4-mono" id="cod-shipper" rows="3">${shipperDef}</textarea></div>
+          <div class="form-group"><label class="form-label" for="cod-consignee">${nb(2)} Goods consigned to (Consignee)</label><textarea class="form-textarea u4-mono" id="cod-consignee" rows="3">${consigneeText}</textarea></div>
         </div>
-        <div class="form-group">
-          <label class="form-label">7. Number and kind of packages — hiện cột nào</label>
-          <div style="display:flex;gap:16px;padding-top:8px">
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="cod-aj-contract" checked> Contract</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="cod-aj-items" checked> Items</label>
-          </div>
+      </div>` + ship + `
+      <div class="u4-sec"><h3><i class="ti ti-printer"></i> Nội dung in</h3>
+        <div class="u4-g2">
+          <div class="form-group"><label class="form-label" for="cod-goods">Tên hàng (ô 7)</label><input class="form-input" id="cod-goods" value="${goodsDescription}"></div>
+          <div class="form-group"><label class="form-label">${nb(7)} Number and kind of packages: hiện cột</label><div class="u4-cks">${ck("cod-aj-contract","Contract",true)}${ck("cod-aj-items","Items",true)}</div></div>
         </div>
-        <div class="form-group">
-          <label class="form-label">6. Marks and numbers on packages</label>
-          <div style="display:flex;gap:16px;padding-top:8px">
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="cod-ctns" checked> Số thùng (CTNS)</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="cod-shipmark"> Shipping Mark</label>
-          </div>
+        <div class="u4-g2">
+          <div class="form-group"><label class="form-label">${nb(6)} Marks and numbers</label><div class="u4-cks">${ck("cod-ctns","Số thùng (CTNS)",true)}${ck("cod-shipmark","Shipping mark",false)}</div></div>
+          <div class="form-group"><label class="form-label">${nb(13)} Đánh dấu</label><div class="u4-cks">${ck("cod-thirdcountry","Third country invoicing",false)}${ck("cod-backtoback","Back-to-back CO",false)}${ck("cod-retro","Issued retroactively",false)}</div></div>
         </div>
-      </div>
-      <div class="form-group">
-        <label class="form-label">13.</label>
-        <div style="display:flex;flex-direction:column;gap:6px">
-          <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="cod-thirdcountry"> Third Country Invoicing</label>
-          <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="cod-backtoback"> Back-to-Back CO</label>
-          <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="cod-retro"> Issued Retroactively</label>
-        </div>
-      </div>
-      <div class="form-footer">
-        <button type="button" class="btn" onclick="closeModalById('modal-co-draft')">Hủy</button>
-        <button type="button" class="btn btn-primary" onclick="runBusy(this,()=>confirmExportCO())"><i class="ti ti-certificate"></i> Xuất Draft CO</button>
-      </div>`;
+      </div>` + foot;
   } else {
-    document.getElementById("co-draft-body").innerHTML = `
-      <div class="form-group">
-        <label class="form-label">1. Goods Consigned from (Shipper)</label>
-        <textarea class="form-textarea" id="cod-shipper" rows="3">${shipperDef}</textarea>
-      </div>
-      <div class="form-group">
-        <label class="form-label">2. Goods Consigned to (Consignee)</label>
-        <textarea class="form-textarea" id="cod-consignee" rows="3">${consigneeText}</textarea>
-      </div>
-      <div class="form-group">
-        <label class="form-label">3. Producer</label>
-        <textarea class="form-textarea" id="cod-producer" rows="3">${shipperDef}</textarea>
-      </div>
-      <div class="form-row-3">
-        <div class="form-group"><label class="form-label">Departure Date</label><input class="form-input" id="cod-depdate" value="${coFmtDepDate(s.etd)}"></div>
-        <div class="form-group"><label class="form-label">Vessel</label><input class="form-input" id="cod-vessel" value="${(s.vessel||"").replace(/"/g,"&quot;")}"></div>
-        <div class="form-group"><label class="form-label">Port of Discharge</label><input class="form-input" id="cod-pod" value="${fullPort(s.port)}, JAPAN"></div>
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label">Tên hàng (box 8)</label>
-          <input class="form-input" id="cod-goods" value="${goodsDescription}">
+    document.getElementById("co-draft-body").innerHTML = head + `
+      <div class="u4-sec"><h3><i class="ti ti-users"></i> Các bên</h3>
+        <div class="u4-g3">
+          <div class="form-group"><label class="form-label" for="cod-shipper">${nb(1)} Shipper</label><textarea class="form-textarea u4-mono" id="cod-shipper" rows="3">${shipperDef}</textarea></div>
+          <div class="form-group"><label class="form-label" for="cod-consignee">${nb(2)} Consignee</label><textarea class="form-textarea u4-mono" id="cod-consignee" rows="3">${consigneeText}</textarea></div>
+          <div class="form-group"><label class="form-label u4-lbx" for="cod-producer"><span>${nb(3)} Producer</span><button type="button" class="u4-lnk" onclick="const p=document.getElementById('cod-producer');p.value=document.getElementById('cod-shipper').value;p.dispatchEvent(new Event('input',{bubbles:true}))"><i class="ti ti-copy"></i> Giống Shipper</button></label><textarea class="form-textarea u4-mono" id="cod-producer" rows="3">${shipperDef}</textarea></div>
         </div>
-        <div class="form-group">
-          <label class="form-label">8. Number and kind of packages — hiện cột nào</label>
-          <div style="display:flex;gap:16px;padding-top:8px">
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="cod-contract" checked> Contract</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="cod-index" checked> Index</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="cod-items" checked> Items</label>
-          </div>
+      </div>` + ship + `
+      <div class="u4-sec"><h3><i class="ti ti-printer"></i> Nội dung in</h3>
+        <div class="u4-g2">
+          <div class="form-group"><label class="form-label" for="cod-goods">Tên hàng (ô 8)</label><input class="form-input" id="cod-goods" value="${goodsDescription}"></div>
+          <div class="form-group"><label class="form-label">${nb(8)} Number and kind of packages: hiện cột</label><div class="u4-cks">${ck("cod-contract","Contract",true)}${ck("cod-index","Index",true)}${ck("cod-items","Items",true)}</div></div>
         </div>
-        <div class="form-group">
-          <label class="form-label">7. Marks and numbers on packages</label>
-          <div style="display:flex;gap:16px;padding-top:8px">
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="cod-rcep-shipmark"> Shipping Mark</label>
-          </div>
+        <div class="u4-g2">
+          <div class="form-group"><label class="form-label">${nb(7)} Marks and numbers</label><div class="u4-cks">${ck("cod-rcep-shipmark","Shipping mark",false)}</div></div>
+          <div class="form-group"><label class="form-label">${nb(17)} Đánh dấu</label><div class="u4-cks">${ck("cod-backtoback","Back-to-back",false)}${ck("cod-thirdparty","Third-party invoicing",false)}${ck("cod-retro","Issued retroactively",false)}</div></div>
         </div>
-      </div>
-      <div class="form-group">
-        <label class="form-label">17.</label>
-        <div style="display:flex;flex-direction:column;gap:6px">
-          <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="cod-backtoback"> Back-to-back Certificate of Origin</label>
-          <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="cod-thirdparty"> Third-party invoicing</label>
-          <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" id="cod-retro"> ISSUED RETROACTIVELY</label>
-        </div>
-      </div>
-      <div class="form-footer">
-        <button type="button" class="btn" onclick="closeModalById('modal-co-draft')">Hủy</button>
-        <button type="button" class="btn btn-primary" onclick="runBusy(this,()=>confirmExportCO())"><i class="ti ti-certificate"></i> Xuất Draft CO</button>
-      </div>`;
+      </div>` + foot;
   }
   openModal("modal-co-draft");
 };
@@ -2018,58 +2004,66 @@ window.openDebitNote = async function(shipId) {
     `<option value="${p.replace(/"/g,"&quot;")}" ${def.priceTerm===p?"selected":""}>${p}</option>`
   ).join("") + (priceOptions.includes(def.priceTerm) ? "" : `<option value="${(def.priceTerm||"").replace(/"/g,"&quot;")}" selected>${def.priceTerm}</option>`);
 
-  const shapeLabels = { diamond:"Hình thoi", triangle:"Hình tam giác", oval:"Hình oval", none:"Không viền" };
-  const shapeOptionsHTML = Object.keys(shapeLabels).map(k =>
-    `<option value="${k}" ${def.markShape===k?"selected":""}>${shapeLabels[k]}</option>`
+  const shapeLabels = { diamond:"Hình thoi", triangle:"Tam giác", oval:"Oval", none:"Không viền" };
+  const shapeIco = {
+    diamond:'<svg viewBox="0 0 40 22"><path d="M20 2 38 11 20 20 2 11Z"/></svg>',
+    triangle:'<svg viewBox="0 0 40 22"><path d="M20 2 37 20H3Z"/></svg>',
+    oval:'<svg viewBox="0 0 40 22"><ellipse cx="20" cy="11" rx="17" ry="8.5"/></svg>',
+    none:'<svg viewBox="0 0 40 22"><rect x="3" y="3" width="34" height="16" rx="2" stroke-dasharray="3 3"/></svg>',
+  };
+  const shapeCardsHTML = Object.keys(shapeLabels).map(k =>
+    `<button type="button" class="u4-shp" data-v="${k}" aria-pressed="${def.markShape===k}">${shapeIco[k]}<span>${shapeLabels[k]}</span></button>`
   ).join("");
+  const dnSub = document.getElementById("debitnote-sub");
+  if (dnSub) dnSub.textContent = [custName, fullPort(s.port), "INV " + s.invoiceNo].filter(Boolean).join(" · ");
 
   document.getElementById("debitnote-form-body").innerHTML = `
-    <div class="form-group">
-      <label class="form-label">MESSRS (bên mua)</label>
-      <textarea class="form-textarea" id="dn-messrs" rows="3">${dnEsc(def.messrsText)}</textarea>
-    </div>
-    <div class="form-group">
-      <label class="form-label">CONSIGNEE (để trống nếu giao thẳng cho MESSRS)</label>
-      <textarea class="form-textarea" id="dn-consignee" rows="2" placeholder="Để trống nếu không có">${dnEsc(def.consigneeText)}</textarea>
-    </div>
-    <div class="form-row">
-      <div class="form-group">
-        <label class="form-label">Tên hàng (Goods Description)</label>
-        <input class="form-input" id="dn-goods" value="${(def.goodsDescription||"").replace(/"/g,"&quot;")}">
+    <div class="u4-sec"><h3><i class="ti ti-users"></i> Bên mua</h3>
+      <div class="u4-g2">
+        <div class="form-group"><label class="form-label" for="dn-messrs">MESSRS (bên mua)</label>
+          <textarea class="form-textarea u4-mono" id="dn-messrs" rows="3">${dnEsc(def.messrsText)}</textarea></div>
+        <div class="form-group"><label class="form-label" for="dn-consignee">CONSIGNEE <small class="u4-dim">(để trống nếu giao thẳng cho MESSRS)</small></label>
+          <textarea class="form-textarea u4-mono" id="dn-consignee" rows="3" placeholder="Để trống nếu không có">${dnEsc(def.consigneeText)}</textarea></div>
       </div>
-      <div class="form-group">
-        <label class="form-label">Đơn giá ghi là</label>
-        <select class="form-select" id="dn-priceterm">${priceOptionsHTML}</select>
+      <div class="u4-g2">
+        <div class="form-group"><label class="form-label" for="dn-goods">Tên hàng (Goods Description)</label>
+          <input class="form-input" id="dn-goods" value="${(def.goodsDescription||"").replace(/"/g,"&quot;")}"></div>
+        <div class="form-group"><label class="form-label" for="dn-priceterm">Đơn giá ghi là</label>
+          <select class="form-select" id="dn-priceterm">${priceOptionsHTML}</select></div>
       </div>
     </div>
-
-    <div class="form-group" style="font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:10px">Shipping Mark trên Debit Note</div>
-    <div style="display:flex;gap:14px;margin-bottom:6px">
-      <div style="width:40%;display:flex;flex-direction:column;gap:8px">
-        <div>
-          <label class="form-label">Chữ trong hình</label>
-          <textarea class="form-textarea" id="dn-inside" rows="2" placeholder="Cắt (Ctrl+X) từ ô bên phải" oninput="updateDnMarkPreview()" style="font-size:12px">${dnEsc(def.markInside)}</textarea>
-        </div>
+    <div class="u4-sec"><h3><i class="ti ti-tag"></i> Shipping mark trên Debit Note <small>Mẫu lưu theo khách</small></h3>
+      <div class="u4-dnm">
         <div>
           <label class="form-label">Hình dạng</label>
-          <select class="form-select" id="dn-shape" onchange="updateDnMarkPreview()">${shapeOptionsHTML}</select>
+          <input type="hidden" id="dn-shape" value="${def.markShape}">
+          <div class="u4-shps" id="dn-shape-cards">${shapeCardsHTML}</div>
+          <label class="form-label" for="dn-inside" style="margin-top:10px">Chữ trong hình</label>
+          <textarea class="form-textarea u4-mono" id="dn-inside" rows="2" placeholder="Cắt (Ctrl+X) từ ô bên phải" oninput="updateDnMarkPreview()">${dnEsc(def.markInside)}</textarea>
+        </div>
+        <div style="display:flex;flex-direction:column">
+          <label class="form-label" for="dn-outside">Chữ ngoài hình <small class="u4-dim">(lấy sẵn từ Shipping mark của lô)</small></label>
+          <textarea class="form-textarea u4-mono" id="dn-outside" rows="8" style="flex:1">${dnEsc(def.markOutside)}</textarea>
         </div>
       </div>
-      <div style="flex:1;display:flex;flex-direction:column">
-        <label class="form-label">Chữ ngoài hình</label>
-        <textarea class="form-textarea" id="dn-outside" rows="10" style="font-size:12px;flex:1">${dnEsc(def.markOutside)}</textarea>
-      </div>
+      <label class="form-label" style="margin-top:10px">Xem trước (giống bản in)</label>
+      <div class="u4-dnp"><div id="dn-preview-box"></div><div><small>CHỮ NGOÀI HÌNH</small><pre id="dn-prev-out"></pre></div></div>
     </div>
-    <div class="form-label" style="margin-top:6px">Xem trước</div>
-    <div style="border:1px solid var(--border);border-radius:8px;min-height:70px;padding:12px;display:flex;align-items:center;justify-content:center;margin-bottom:16px" id="dn-preview-box"></div>
-    <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;margin-bottom:16px">
-      <input type="checkbox" id="dn-stamp" ${def.includeStamp?"checked":""}> Chèn con dấu và chữ ký
-      <span style="color:var(--text-muted);font-weight:400">(đổi ảnh/tên người ký ở Admin ▸ Thông tin chức vụ và con dấu)</span>
-    </label>
+    <label class="u4-sw" style="margin:4px 0 0"><input type="checkbox" role="switch" id="dn-stamp" ${def.includeStamp?"checked":""}><span></span> Chèn con dấu và chữ ký
+      <small>Đổi ảnh, người ký ở Admin › Chức vụ và con dấu</small></label>
     <div class="form-footer">
+      <span class="u4-kb">Ctrl+Enter: Lưu và xuất</span>
       <button type="button" class="btn" onclick="closeModalById('modal-debitnote')">Hủy</button>
-      <button type="button" class="btn btn-primary" onclick="runBusy(this,()=>saveDebitNoteAndExport('${shipId}'))"><i class="ti ti-file-export"></i> Lưu &amp; Xuất Debit Note</button>
+      <button type="button" class="btn btn-primary" onclick="runBusy(this,()=>saveDebitNoteAndExport('${shipId}'))"><i class="ti ti-file-export"></i> Lưu và xuất Debit Note</button>
     </div>`;
+  document.getElementById("dn-shape-cards").addEventListener("click", e => {
+    const b = e.target.closest("button[data-v]"); if (!b) return;
+    document.getElementById("dn-shape").value = b.dataset.v;
+    document.querySelectorAll("#dn-shape-cards button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    b.closest(".modal-backdrop")?.setAttribute("data-dirty", "1");
+    updateDnMarkPreview();
+  });
+  document.getElementById("dn-outside").addEventListener("input", updateDnMarkPreview);
   openModal("modal-debitnote");
   updateDnMarkPreview();
 };
@@ -2081,6 +2075,8 @@ window.updateDnMarkPreview = function() {
   const box = document.getElementById("dn-preview-box");
   if (!shapeEl || !insideEl || !box) return;
   box.innerHTML = dnBuildMarkSvg(shapeEl.value, insideEl.value);
+  const po = document.getElementById("dn-prev-out"), out = document.getElementById("dn-outside");
+  if (po && out) po.textContent = out.value;
 };
 
 window.saveDebitNoteAndExport = async function(shipId) {
@@ -2166,54 +2162,57 @@ window.openDebitNoteSettings = async function() {
   window.__dnNewStampDataUrl = null;
 
   document.getElementById("debitnote-settings-body").innerHTML = `
-    <div class="form-row">
-      <div class="form-group">
-        <label class="form-label">Người ký</label>
-        <input class="form-input" id="dns-signer-name" value="${dnEsc(cur.signerName).replace(/"/g,"&quot;")}">
-      </div>
-      <div class="form-group">
-        <label class="form-label">Chức vụ</label>
-        <input class="form-input" id="dns-signer-title" value="${dnEsc(cur.signerTitle).replace(/"/g,"&quot;")}">
-      </div>
+    <div class="u4-okbar"><i class="ti ti-shield-check"></i><span>Chỉ Admin mở được. Dùng chung cho Debit Note, Packing List và INV Hải quan.</span></div>
+    <div class="u4-g2">
+      <div class="form-group"><label class="form-label" for="dns-signer-name">Người ký</label>
+        <input class="form-input" id="dns-signer-name" value="${dnEsc(cur.signerName).replace(/"/g,"&quot;")}"></div>
+      <div class="form-group"><label class="form-label" for="dns-signer-title">Chức vụ</label>
+        <input class="form-input" id="dns-signer-title" value="${dnEsc(cur.signerTitle).replace(/"/g,"&quot;")}"></div>
     </div>
-    <div style="font-size:12px;color:var(--text-muted);margin:-4px 0 10px">Người ký và Chức vụ dùng chung cho bản in Debit Note và Packing List.</div>
     <div class="form-group">
-      <label class="form-label">Ảnh con dấu + chữ ký</label>
-      <div style="display:flex;align-items:center;gap:14px">
-        <div id="dns-stamp-preview" style="width:110px;height:78px;border:1px dashed var(--border);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--text-muted);text-align:center;overflow:hidden;flex-shrink:0">
-          ${cur.stampImageDataUrl ? `<img src="${cur.stampImageDataUrl}" style="max-width:100%;max-height:100%;object-fit:contain">` : "Chưa có ảnh"}
+      <label class="form-label">Ảnh con dấu và chữ ký</label>
+      <div class="u4-drop" id="dns-drop">
+        <div id="dns-stamp-preview" class="u4-stp">
+          ${cur.stampImageDataUrl ? `<img src="${cur.stampImageDataUrl}" alt="Con dấu hiện tại">` : "Chưa có ảnh"}
         </div>
         <div style="flex:1">
           <button type="button" class="btn" onclick="document.getElementById('dns-stamp-file').click()"><i class="ti ti-upload"></i> Đổi ảnh</button>
           <input type="file" id="dns-stamp-file" accept="image/png,image/jpeg" style="display:none">
-          <div id="dns-stamp-info" style="font-size:11px;color:var(--text-muted);margin-top:6px"></div>
+          <div class="u4-dim" style="font-size:12px;margin-top:6px">Hoặc kéo thả ảnh PNG/JPG vào khung này. Nên dùng PNG nền trong.</div>
+          <div id="dns-stamp-info" style="font-size:12px;color:var(--muted);margin-top:4px"></div>
         </div>
       </div>
     </div>
     <div class="form-group">
-      <label class="form-label">Hợp đồng ITOCHU (dùng cho MESSRS của INV Hải quan)</label>
-      <textarea class="form-textarea" id="dns-itochu" rows="4" placeholder="ITOCHU CORPORATION (YX SECTION)&#10;1-3, 4-Chome, Kyutaro-machi, chuo-ku, Osaka, Japan&#10;TEL. 06-6241-2691">${dnEsc(cur.itochuText)}</textarea>
+      <label class="form-label" for="dns-itochu">Hợp đồng ITOCHU <small class="u4-dim">(MESSRS của INV Hải quan)</small></label>
+      <textarea class="form-textarea u4-mono" id="dns-itochu" rows="4" placeholder="ITOCHU CORPORATION (YX SECTION)&#10;1-3, 4-Chome, Kyutaro-machi, chuo-ku, Osaka, Japan&#10;TEL. 06-6241-2691">${dnEsc(cur.itochuText)}</textarea>
     </div>
     <div class="form-footer">
+      <span class="u4-kb">Ctrl+Enter: Lưu</span>
       <button type="button" class="btn" onclick="closeModalById('modal-debitnote-settings')">Hủy</button>
       <button type="button" class="btn btn-primary" onclick="saveDebitNoteSettings()"><i class="ti ti-device-floppy"></i> Lưu</button>
     </div>`;
 
-  document.getElementById("dns-stamp-file").addEventListener("change", function(e){
-    const file = e.target.files[0];
-    if (!file) return;
+  const dnsReadFile = function(file){
+    if (!file || !/^image\/(png|jpeg)$/.test(file.type)) { if (file) showToast("Chỉ nhận ảnh PNG hoặc JPG."); return; }
     const info = document.getElementById("dns-stamp-info");
     const sizeKb = Math.round(file.size/1024);
     const reader = new FileReader();
     reader.onload = function(ev){
       window.__dnNewStampDataUrl = ev.target.result;
-      document.getElementById("dns-stamp-preview").innerHTML = `<img src="${ev.target.result}" style="max-width:100%;max-height:100%;object-fit:contain">`;
+      document.getElementById("dns-stamp-preview").innerHTML = `<img src="${ev.target.result}" alt="Con dấu mới">`;
       const big = sizeKb > 700;
       info.textContent = file.name + " — " + sizeKb + " KB" + (big ? " (khá nặng, nên nén nhỏ lại)" : "");
       info.style.color = big ? "#c0392b" : "";
+      document.getElementById("modal-debitnote-settings").setAttribute("data-dirty", "1");
     };
     reader.readAsDataURL(file);
-  });
+  };
+  document.getElementById("dns-stamp-file").addEventListener("change", e => dnsReadFile(e.target.files[0]));
+  const drop = document.getElementById("dns-drop");
+  ["dragenter","dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave","drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", e => dnsReadFile(e.dataTransfer?.files?.[0]));
 
   openModal("modal-debitnote-settings");
 };

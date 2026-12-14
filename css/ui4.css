@@ -783,3 +783,58 @@ html.ui4 .doc-sub { background:var(--surface); border:1px solid var(--line); bor
 html.ui4 .doc-mi-soon, html.ui4 .doc-mi-soon i { color:var(--faint); }
 html.ui4 .doc-soon { font-size:11px; color:var(--faint); background:var(--band); border-radius:6px; padding:0 6px; }
 html.ui4 .doc-mi:focus-visible { outline:2px solid var(--pri); }
+/* SI, Draft CO, Debit Note: phần chung */
+html.ui4 .u4-warnbar { display:flex; align-items:center; gap:8px; background:var(--warnbg); color:var(--warn); border-radius:10px; padding:8px 8px 8px 12px; margin-bottom:12px; font-size:13px; }
+html.ui4 .u4-warnbar > span { flex:1; }
+html.ui4 .u4-warnbar .btn { background:var(--surface); }
+html.ui4 .u4-auto { display:flex; align-items:center; gap:8px; min-height:36px; border:1px solid var(--line2); border-radius:8px; padding:0 8px 0 10px; background:var(--band); font-size:13px; }
+html.ui4 .u4-auto > span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+html.ui4 .u4-auto em { font-style:normal; font-size:12px; font-weight:500; color:var(--pri); background:var(--soft); border-radius:10px; padding:1px 8px; white-space:nowrap; display:inline-flex; gap:4px; align-items:center; }
+html.ui4 .u4-mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; line-height:1.45; resize:vertical; }
+html.ui4 .u4-lbx { display:flex; align-items:center; justify-content:space-between; }
+html.ui4 .u4-lnk { border:0; background:none; color:var(--pri); font:inherit; font-size:12px; font-weight:500; cursor:pointer; display:inline-flex; gap:3px; align-items:center; padding:0; }
+html.ui4 .u4-lnk:hover { text-decoration:underline; }
+html.ui4 .u4-seg-l button { padding:0 10px; height:34px; font-size:12.5px; }
+html.ui4 .u4-sw { display:flex; align-items:center; gap:10px; font-size:13px; cursor:pointer; min-height:32px; }
+html.ui4 .u4-sw small { color:var(--muted); font-size:12px; }
+html.ui4 .u4-sw input { position:absolute; opacity:0; width:1px; height:1px; }
+html.ui4 .u4-sw > span { width:34px; height:20px; border-radius:10px; background:var(--line2); position:relative; transition:background .2s; flex:none; }
+html.ui4 .u4-sw > span::after { content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:transform .2s; }
+html.ui4 .u4-sw input:checked + span { background:var(--pri); }
+html.ui4 .u4-sw input:checked + span::after { transform:translateX(14px); }
+html.ui4 .u4-sw input:focus-visible + span { outline:2px solid var(--pri); outline-offset:2px; }
+/* Draft CO */
+html.ui4 .u4-cotype { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; font-size:13px; color:var(--muted); }
+html.ui4 .u4-cotype small { font-size:12px; }
+html.ui4 .u4-seg button:disabled { cursor:not-allowed; opacity:.55; }
+html.ui4 .u4-cogt { overflow:auto; margin-bottom:10px; }
+html.ui4 .u4-cogt table { width:100%; border-collapse:collapse; font-size:13px; }
+html.ui4 .u4-cogt th { font-size:12px; font-weight:500; color:var(--muted); text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+html.ui4 .u4-cogt td { padding:6px 8px; border-bottom:1px solid var(--track); }
+html.ui4 .u4-cogt .r { text-align:right; font-variant-numeric:tabular-nums; }
+html.ui4 .u4-nb { font-style:normal; display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 4px; border-radius:5px; background:var(--soft); color:var(--pri); font-size:11px; font-weight:600; margin-right:4px; }
+html.ui4 .u4-cks { display:flex; gap:6px; flex-wrap:wrap; }
+html.ui4 .u4-ck { display:inline-flex; align-items:center; gap:8px; min-height:34px; padding:0 10px; border:1px solid var(--line2); border-radius:8px; font-size:13px; cursor:pointer; background:var(--surface); }
+html.ui4 .u4-ck:hover { border-color:var(--pri2); }
+html.ui4 .u4-ck:has(input:checked) { border-color:var(--pri); background:var(--soft); color:var(--pri); font-weight:500; }
+html.ui4 .u4-ck input { accent-color:var(--pri); width:16px; height:16px; margin:0; }
+/* Debit Note + Chức vụ và con dấu */
+html.ui4 .u4-dim { color:var(--muted); font-weight:400; font-size:11.5px; }
+html.ui4 .u4-dnm { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:12px; }
+html.ui4 .u4-shps { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+html.ui4 .u4-shp { display:flex; align-items:center; gap:6px; height:38px; white-space:nowrap; border:1px solid var(--line2); border-radius:8px; background:var(--surface); padding:0 10px; font:inherit; font-size:13px; color:var(--muted); cursor:pointer; }
+html.ui4 .u4-shp svg { width:28px; height:20px; fill:none; stroke:currentColor; stroke-width:1.5; flex:none; }
+html.ui4 .u4-shp:hover { border-color:var(--pri2); }
+html.ui4 .u4-shp[aria-pressed="true"] { border-color:var(--pri); background:var(--soft); color:var(--pri); font-weight:500; box-shadow:0 0 0 1px var(--pri); }
+html.ui4 .u4-dnp { display:flex; gap:20px; align-items:center; border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin-bottom:10px; min-height:90px; background:#fff; color:#17221B; }
+html.ui4 .u4-dnp #dn-preview-box { flex:none; }
+html.ui4 .u4-dnp small { font-size:11px; color:#66716A; letter-spacing:.04em; }
+html.ui4 .u4-dnp pre { margin:4px 0 0; font:12px/1.45 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; }
+html.ui4 .u4-okbar { display:flex; gap:8px; align-items:flex-start; background:var(--soft); color:var(--pri); border-radius:10px; padding:8px 12px; margin-bottom:12px; font-size:13px; }
+html.ui4 .u4-okbar i { margin-top:2px; }
+html.ui4 .u4-drop { display:flex; align-items:center; gap:14px; border:1px dashed var(--line2); border-radius:10px; padding:12px; background:var(--band); transition:border-color .15s, background .15s; }
+html.ui4 .u4-drop.over { border-color:var(--pri); background:var(--soft); }
+html.ui4 .u4-stp { width:120px; height:84px; border:1px solid var(--line); border-radius:8px; background:#fff; display:grid; place-items:center; font-size:12px; color:#66716A; overflow:hidden; flex:none; }
+html.ui4 .u4-stp img { max-width:100%; max-height:100%; object-fit:contain; }
+@media (max-width:640px) { html.ui4 .u4-dnm { grid-template-columns:1fr; } }
+html.ui4 .u4-ebar .btn, html.ui4 .u4-tpl .btn, html.ui4 .u4-warnbar .btn { white-space:nowrap; flex:none; }

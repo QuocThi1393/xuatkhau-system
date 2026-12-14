@@ -8,6 +8,7 @@
 // updateSidebarStats, updateFabWarnings (nay hiện ở chuông + ngăn "Cần xử lý").
 import { isAdmin, isGuest, isLoggedIn, nickname, role, ROLE_LABELS, onAuthChange, perms, canMakeNorm, canPay } from "./auth.js";
 import { toggleTheme, currentTheme } from "./utils.js";
+import { initDateFields } from "./datefield.js";
 
 const APP_VERSION = "4.0";
 const COPYRIGHT = `© 2026 Nguyen Quoc Thi. All rights reserved. (Version ${APP_VERSION})`;
@@ -378,6 +379,9 @@ export function initTopbar(active) {
       location.href = "mobile.html";
     });
   }
+
+  // Ô ngày / ô tháng hiện kiểu DD/MM/YYYY, MM/YYYY (thay ô của trình duyệt)
+  initDateFields();
 
   // ---------- AUTH ----------
   onAuthChange(() => {

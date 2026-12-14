@@ -19,192 +19,391 @@
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css">
 <link rel="stylesheet" href="css/ui4.css">
+<style>
+/* ===== 4.0: trang Người dùng (có hiệu ứng, tham khảo lucianlabs uxui-prompt; tắt khi giảm chuyển động) ===== */
+html.ui4 .container.nd-page { max-width:none; }
+.nd-tb { display:flex; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap; }
+.nd-tb h1 { font-size:20px; font-weight:600; margin:0; color:var(--ink); }
+.nd-tb .cnt { font-size:13px; color:var(--muted); }
+.nd-lay { display:grid; grid-template-columns:minmax(0,1fr) 500px; gap:16px; align-items:start; }
+.nd-up, .nd-pm { background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+.nd-rf { position:relative; padding:12px 16px; border-bottom:1px solid var(--line); }
+.nd-rfb { display:flex; flex-wrap:wrap; gap:6px; position:relative; z-index:1; }
+.nd-rf button { border:1px solid var(--line); background:transparent; border-radius:16px; padding:3px 10px; font:inherit; font-size:13px; color:var(--muted); cursor:pointer; display:inline-flex; gap:6px; align-items:center; transition:color .2s, border-color .2s; }
+.nd-rf button[aria-pressed="true"] { border-color:transparent; color:var(--on-pri); font-weight:500; }
+.nd-rf button[aria-pressed="true"] em { color:var(--on-pri); }
+.nd-rf button:focus-visible { outline:2px solid var(--pri); outline-offset:2px; }
+.nd-rf em { font-style:normal; font-size:12px; color:var(--ink); }
+.nd-pill { position:absolute; left:0; top:0; z-index:0; border-radius:16px; background:var(--pri); box-shadow:0 4px 12px rgba(30,90,61,.28); transition:transform .38s cubic-bezier(.3,1.4,.5,1), width .38s cubic-bezier(.3,1.4,.5,1), height .2s; }
+.nd-ur { display:grid; grid-template-columns:40px minmax(0,1.1fr) minmax(0,1fr) auto; gap:4px 12px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--track); position:relative; isolation:isolate; animation:ndIn .42s cubic-bezier(.2,.8,.2,1) both; animation-delay:var(--d); }
+.nd-ur:last-child { border-bottom:0; }
+@keyframes ndIn { from { opacity:0; transform:translateY(10px); } }
+.nd-ur::before { content:''; position:absolute; inset:0; z-index:-1; opacity:0; transition:opacity .25s; background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%), rgba(43,115,82,.14), transparent 70%); }
+.nd-ur:hover::before { opacity:1; }
+.nd-ur.nw { animation:ndIn .42s both, ndFlash 1.6s .2s; }
+@keyframes ndFlash { 0%,100% { box-shadow:inset 3px 0 0 transparent; } 20% { box-shadow:inset 3px 0 0 var(--pri2, var(--pri)); background:var(--soft); } }
+.nd-ua { width:36px; height:36px; border-radius:50%; display:grid; place-items:center; font-weight:600; font-size:13px; color:#fff; transition:transform .25s cubic-bezier(.3,1.5,.5,1); position:relative; }
+.nd-ur:hover .nd-ua { transform:scale(1.08) rotate(-4deg); }
+.nd-ua.ring::after { content:''; position:absolute; inset:-4px; border-radius:50%; padding:2px; background:conic-gradient(from var(--nda,0deg), #2B7352, #9FD3B4, #E1A731, #2B7352); -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude; animation:ndSpin 4s linear infinite; }
+@property --nda { syntax:'<angle>'; inherits:false; initial-value:0deg; }
+@keyframes ndSpin { to { --nda:360deg; } }
+.nd-ur b { font-weight:600; font-size:14px; display:flex; gap:6px; align-items:center; color:var(--ink); }
+.nd-ur small { display:block; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nd-rc { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:500; border-radius:10px; padding:1px 9px; white-space:nowrap; color:var(--c); background:var(--cb); }
+html[data-theme="dark"] .nd-rc { background:color-mix(in srgb, var(--c) 26%, transparent); color:color-mix(in srgb, var(--c) 40%, white); }
+.nd-act { display:flex; gap:6px; align-items:center; }
+.nd-own { font-size:12px; color:var(--muted); display:inline-flex; gap:4px; align-items:center; }
+.nd-me { font-size:11px; font-weight:500; color:var(--pri); background:var(--soft); border-radius:8px; padding:0 6px; }
+.nd-mn { position:absolute; right:0; top:40px; z-index:20; background:var(--surface); border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 24px rgba(23,34,27,.12); padding:4px; min-width:220px; display:none; }
+.nd-mn.open { display:block; }
+.nd-mn button { display:flex; gap:8px; align-items:center; width:100%; border:0; background:none; padding:8px 10px; border-radius:7px; font:inherit; font-size:13px; color:var(--today); cursor:pointer; text-align:left; }
+.nd-mn button:hover { background:var(--hover); }
+.nd-pm h3 { margin:0; padding:14px 16px; font-size:14px; font-weight:600; display:flex; gap:6px; align-items:center; border-bottom:1px solid var(--line); color:var(--ink); }
+.nd-pt { width:100%; border-collapse:collapse; font-size:12px; }
+.nd-pt th { font-weight:500; color:var(--muted); text-align:center; padding:6px 4px; border-bottom:1px solid var(--line); vertical-align:bottom; line-height:1.25; }
+.nd-pt th:first-child { text-align:left; padding-left:16px; }
+.nd-pt td { text-align:center; padding:7px 4px; border-bottom:1px solid var(--track); transition:background .15s; }
+.nd-pt td:first-child { text-align:left; padding-left:16px; white-space:nowrap; }
+.nd-pt .y { color:var(--done); font-size:16px; } .nd-pt .n { color:var(--faint); font-size:14px; opacity:.6; } .nd-pt .p { font-size:12px; color:var(--ink); }
+.nd-pt .hc, .nd-pt tr:hover td { background:var(--hover); } .nd-pt td.hx { background:var(--soft); }
+.nd-pt tr.on td { background:var(--soft); }
+.nd-pt tr.on .y { animation:ndPop .45s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes ndPop { 0% { transform:scale(0); } 100% { transform:scale(1); } }
+.nd-hint { font-size:12px; color:var(--muted); margin:0; padding:10px 16px 14px; }
+.nd-empty { color:var(--muted); font-size:13px; padding:24px 16px; }
+/* cửa sổ Thêm / Sửa / Gỡ */
+.nd-fov { position:fixed; inset:0; background:rgba(14,21,17,.38); z-index:1000; display:grid; place-items:center; padding:20px; backdrop-filter:blur(3px); animation:ndFade .2s both; }
+.nd-fov[hidden] { display:none; }
+@keyframes ndFade { from { opacity:0; } }
+.nd-dl { background:var(--surface); border-radius:14px; width:min(560px,100%); max-height:calc(100vh - 40px); display:flex; flex-direction:column; box-shadow:0 20px 50px rgba(14,21,17,.3); animation:ndSpr .42s cubic-bezier(.25,1.35,.45,1) both; color:var(--ink); }
+@keyframes ndSpr { from { transform:translateY(14px) scale(.96); opacity:0; } }
+.nd-dl.shake { animation:ndShk .36s; }
+@keyframes ndShk { 20%,60% { transform:translateX(-6px); } 40%,80% { transform:translateX(6px); } }
+.nd-dh { display:flex; align-items:center; padding:14px 20px; border-bottom:1px solid var(--line); }
+.nd-dh h2 { margin:0; font-size:17px; font-weight:600; flex:1; }
+.nd-x { border:0; background:none; width:36px; height:36px; border-radius:8px; color:var(--muted); font-size:18px; cursor:pointer; }
+.nd-x:hover { background:var(--hover); }
+.nd-db { overflow:auto; padding:14px 20px; display:flex; flex-direction:column; gap:12px; }
+.nd-fl { display:flex; flex-direction:column; gap:4px; font-size:13px; font-weight:500; }
+.nd-fl em { color:var(--today); font-style:normal; }
+.nd-fl input { font:inherit; font-weight:400; font-size:14px; border:1px solid var(--line2); border-radius:8px; padding:8px 10px; color:var(--ink); background:var(--surface); }
+.nd-fl input:disabled { background:var(--band); color:var(--muted); }
+.nd-fl input:focus { outline:2px solid var(--pri); outline-offset:-1px; }
+.nd-fl.err input { border-color:var(--today); }
+.nd-fl .em2 { font-size:12px; color:var(--today); font-weight:400; }
+.nd-fl .h { font-size:12px; color:var(--muted); font-weight:400; }
+.nd-ff { position:relative; }
+.nd-ff input { width:100%; box-sizing:border-box; padding:18px 10px 6px !important; height:48px; }
+.nd-ff label { position:absolute; left:11px; top:15px; font-size:14px; font-weight:400; color:var(--muted); pointer-events:none; transition:transform .18s, font-size .18s, color .18s; transform-origin:left top; }
+.nd-ff input:focus + label, .nd-ff input:not(:placeholder-shown) + label { transform:translateY(-9px); font-size:12px; color:var(--pri); font-weight:500; }
+.nd-fl.err .nd-ff label { color:var(--today); }
+.nd-pw input { padding-right:40px !important; }
+.nd-pw button { position:absolute; right:4px; top:50%; transform:translateY(-50%); border:0; background:none; width:34px; height:34px; color:var(--muted); cursor:pointer; border-radius:6px; }
+.nd-pwm { height:4px; border-radius:2px; background:var(--track); overflow:hidden; margin-top:2px; }
+.nd-pwm i { display:block; height:100%; width:0; border-radius:2px; transition:width .3s, background .3s; }
+.nd-rg { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.nd-rg label { display:flex; gap:8px; align-items:flex-start; border:1px solid var(--line); border-radius:10px; padding:8px 10px; cursor:pointer; font-weight:400; position:relative; overflow:hidden; transition:border-color .2s, background .2s, transform .15s; }
+.nd-rg label:hover { transform:translateY(-1px); }
+.nd-rg label:has(input:checked) { border-color:var(--pri); background:var(--soft); box-shadow:0 0 0 1px var(--pri) inset; }
+.nd-rg label:has(input:checked)::after { content:''; position:absolute; inset:0; background:linear-gradient(105deg, transparent 30%, rgba(255,255,255,.6) 50%, transparent 70%); transform:translateX(-100%); animation:ndSwp .7s .05s both; }
+@keyframes ndSwp { to { transform:translateX(100%); } }
+.nd-rg input { accent-color:var(--pri); margin-top:3px; flex:none; width:16px; height:16px; }
+.nd-rg b { font-weight:600; font-size:13px; display:block; } .nd-rg span span { font-size:12px; color:var(--muted); line-height:1.35; }
+.nd-nt { font-size:12px; color:var(--muted); background:var(--band); border-radius:8px; padding:8px 10px; display:flex; gap:6px; font-weight:400; }
+.nd-wb { font-size:13px; background:var(--warnbg); color:var(--ink); border-radius:10px; padding:10px 12px; display:flex; gap:8px; }
+.nd-wb i { color:var(--warn); font-size:18px; }
+.nd-df { display:flex; align-items:center; gap:8px; padding:12px 20px; border-top:1px solid var(--line); }
+.nd-df .kb { font-size:12px; color:var(--muted); margin-right:auto; }
+#nd-save { position:relative; min-width:150px; justify-content:center; }
+#nd-save.dg { background:var(--today); border-color:var(--today); }
+#nd-save.busy { pointer-events:none; }
+#nd-save .ck { width:20px; height:20px; }
+#nd-save .ck circle { stroke-dasharray:60; stroke-dashoffset:60; animation:ndDr .45s forwards; }
+#nd-save .ck path { stroke-dasharray:20; stroke-dashoffset:20; animation:ndDr .3s .4s forwards; }
+@keyframes ndDr { to { stroke-dashoffset:0; } }
+#btn-add-user { transition:transform .25s cubic-bezier(.3,1.4,.5,1); }
+@media (prefers-reduced-motion:reduce) {
+  .nd-pill, .nd-ur, .nd-ua, .nd-dl, .nd-fov, .nd-rg label, #btn-add-user { transition:none !important; animation:none !important; }
+  .nd-ua.ring::after, .nd-rg label::after, .nd-pt .y { animation:none !important; }
+  .nd-ur::before { display:none; }
+}
+@media (max-width:1100px) { .nd-lay { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:640px) { .nd-ur { grid-template-columns:40px minmax(0,1fr) auto; } .nd-own span { display:none; } .nd-ur .em3 { display:none; } .nd-rg { grid-template-columns:minmax(0,1fr); } .nd-fl input { font-size:16px; } }
+</style>
+
 </head>
 <body>
 
 <div id="topbar"></div>
 
-<div class="container">
-  <div class="toolbar">
-    <div class="toolbar-left">
-      <span style="font-size:15px;font-weight:500"><i class="ti ti-user-cog"></i> Quản lý tài khoản</span>
-      <span id="user-count" style="font-size:13px;color:var(--text-muted)">Đang tải...</span>
-    </div>
-    <div class="toolbar-right">
-      <button class="btn btn-primary" id="btn-add-user"><i class="ti ti-user-plus"></i> Thêm tài khoản</button>
-    </div>
+<div class="container nd-page">
+  <div class="nd-tb">
+    <h1>Người dùng</h1>
+    <span id="user-count" class="cnt">Đang tải...</span>
+    <button class="btn btn-primary" id="btn-add-user" style="margin-left:auto"><i class="ti ti-user-plus"></i> Thêm tài khoản</button>
   </div>
-
-  <div style="background:var(--amber-bg);border:0.5px solid var(--amber-border);border-radius:8px;padding:10px 14px;font-size:12.5px;color:var(--amber-text);margin-bottom:14px">
-    <b>Vai trò:</b> <b>Admin</b> = toàn quyền · <b>Sửa giá</b> = chỉ sửa cột Giá GC · <b>Sửa Dimension</b> = chỉ sửa cột Dimension · <b>Tạo định mức</b> = chỉ vào trang Định mức, nhập Mã khai báo HQ / Giá khai báo / Ghi chú · <b>Thanh toán</b> = chỉ vào trang Thanh toán, đổi Tình trạng thanh toán · <b>Chỉ xem</b> = không sửa được gì.
-    <br>Tài khoản admin gốc (email của bạn) luôn là Admin, không cần và không thể đổi tại đây.
-  </div>
-
-  <div id="user-list" style="position:relative;min-height:120px"></div>
-</div>
-
-<!-- MODAL: Thêm / sửa tài khoản -->
-<div class="modal-backdrop" id="modal-user">
-  <div class="modal" style="max-width:440px">
-    <div class="modal-title">
-      <span id="user-modal-title">Thêm tài khoản</span>
-      <span class="modal-close" onclick="closeModalById('modal-user')"><i class="ti ti-x"></i></span>
-    </div>
-    <div id="user-form-body"></div>
+  <div class="nd-lay">
+    <section class="nd-up">
+      <div class="nd-rf"><span class="nd-pill" id="nd-pill" aria-hidden="true"></span><div class="nd-rfb" id="nd-rf" role="group" aria-label="Lọc theo vai trò"></div></div>
+      <div id="user-list"></div>
+    </section>
+    <aside class="nd-pm"><h3><i class="ti ti-shield-check"></i> Quyền của từng vai trò</h3><div id="nd-perm" style="overflow-x:auto"></div>
+      <p class="nd-hint">Admin gốc đăng nhập bằng email chủ hệ thống, luôn là Admin, không đổi được ở đây.</p></aside>
   </div>
 </div>
 
-<!-- MODAL: Đăng nhập (giữ để chuyển hướng) -->
-<div class="modal-backdrop" id="modal-login"><div class="modal" style="max-width:360px"><div class="modal-title">Đăng nhập <span class="modal-close" onclick="closeModalById('modal-login')"><i class="ti ti-x"></i></span></div><div style="font-size:13px;color:var(--text-muted)">Vui lòng đăng nhập tại trang chủ.</div></div></div>
+<!-- Cửa sổ Thêm / Sửa / Gỡ tài khoản -->
+<div class="nd-fov" id="nd-fov" hidden><div class="nd-dl" role="dialog" aria-modal="true" aria-labelledby="nd-dt">
+  <div class="nd-dh"><h2 id="nd-dt"></h2><button class="nd-x" id="nd-x" aria-label="Đóng"><i class="ti ti-x"></i></button></div>
+  <div class="nd-db" id="nd-db"></div>
+  <div class="nd-df"><span class="kb">Esc đóng · Ctrl+Enter lưu</span><button class="btn" id="nd-cancel">Hủy</button><button class="btn btn-primary" id="nd-save"></button></div>
+</div></div>
 
 <div id="toast" class="toast"></div>
 
 <script type="module">
-import { isAdmin, isLoggedIn, logout, onAuthChange, nickname,
+import { isAdmin, isLoggedIn, logout, onAuthChange, nickname, currentUser,
          createAccount, saveUserProfile, getAllUsers, deleteUserProfile, ROLE_LABELS }
   from "./js/auth.js";
-import { showToast, openModal, closeModal } from "./js/utils.js";
+import { showToast, uiAlert } from "./js/utils.js";
 import { initTopbar } from "./js/topbar.js";
 initTopbar("users");
 
-window.closeModalById = closeModal;
-
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let allUsers = [];
 const ROLES = ["price", "dimension", "taodinhmuc", "thanhtoan", "viewer", "guest"]; // admin không gán tay (admin gốc theo email)
+// Tên ngắn, màu, mô tả của từng vai trò (tên đầy đủ vẫn lấy ROLE_LABELS trong auth.js)
+const RL = {
+  admin:["Admin","#1E5A3D","#D8E8DD","Toàn quyền"],
+  price:["Sửa giá","#8A4B00","#FBEFD9","Chỉ sửa cột Giá GC"],
+  dimension:["Sửa Dimension","#6B3FA0","#ECE3F6","Chỉ sửa cột Dimension, Tare"],
+  taodinhmuc:["Tạo định mức","#1F6E8C","#DCEEF5","Vào trang Định mức: nhập Mã khai báo HQ, Giá KB, Ghi chú"],
+  thanhtoan:["Thanh toán","#1F7A70","#D5ECE8","Vào trang Thanh toán, đổi Tình trạng"],
+  viewer:["Chỉ xem","#4D5850","#E7EBE6","Không sửa được gì"],
+  guest:["Khách","#66716A","#F0F2EF","Chỉ xem, không xuất file"],
+};
+const rl = r => RL[r] || [ROLE_LABELS[r] || r || "—", "#4D5850", "#E7EBE6", ""];
+// Bảng quyền — chép theo ROLE_PERMS trong js/auth.js (đổi quyền ở auth.js thì sửa bảng này theo)
+const PERM_COLS = ["Xem", "Thêm, xóa lô", "Danh mục", "Sửa cột", "Định mức", "Thanh toán", "Xuất file", "Tài khoản"];
+const PERM = {
+  admin:[1,1,1,"Tất cả",1,1,1,1], price:[1,0,0,"Giá GC",0,0,1,0], dimension:[1,0,0,"Dimension, Tare",0,0,1,0],
+  taodinhmuc:[1,0,0,0,1,0,1,0], thanhtoan:[1,0,0,0,0,1,1,0], viewer:[1,0,0,0,0,0,1,0], guest:[1,0,0,0,0,0,0,0],
+};
+let FIL = "all", justChanged = null;
+const ini = n => String(n || "?").replace(/[^\p{L}\s]/gu, "").split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]).join("").toUpperCase() || "?";
+const chip = r => `<span class="nd-rc" style="--c:${rl(r)[1]};--cb:${rl(r)[2]}">${esc(rl(r)[0])}</span>`;
 
 function updateTopUI() {
-  document.getElementById("admin-indicator").style.display = isAdmin() ? "flex" : "none";
-  document.getElementById("login-label").textContent = isLoggedIn() ? "Đăng xuất" : "Đăng nhập";
-  const g = document.getElementById("user-greeting");
-  if (isLoggedIn()) { g.textContent = "Xin chào " + (nickname() || "") + "!"; } else { g.textContent = ""; }
+  const ai = $("admin-indicator"); if (ai) ai.style.display = isAdmin() ? "flex" : "none";
+  const ll = $("login-label"); if (ll) ll.textContent = isLoggedIn() ? "Đăng xuất" : "Đăng nhập";
+  const g = $("user-greeting");
+  if (g) g.textContent = isLoggedIn() ? "Xin chào " + (nickname() || "") + "!" : "";
 }
-
-document.getElementById("btn-login-toggle").addEventListener("click", async () => {
+$("btn-login-toggle")?.addEventListener("click", async () => {
   if (isLoggedIn()) { await logout(); location.href = "index.html"; }
   else location.href = "index.html";
 });
 
 function renderList() {
-  const box = document.getElementById("user-list");
-  document.getElementById("user-count").textContent = `${allUsers.length} tài khoản (chưa tính admin gốc)`;
-  if (!allUsers.length) {
-    box.innerHTML = `<p style="color:var(--text-muted);font-size:13px;padding:8px 0">Chưa có tài khoản nhân viên nào. Bấm "Thêm tài khoản" để tạo.</p>`;
+  // Dòng admin gốc (không nằm trong danh sách users): hiện tên, KHÔNG hiện email
+  const me = currentUser();
+  const rootIn = allUsers.some(u => me && u.uid === me.uid);
+  const list = [...(rootIn ? [] : [{ uid:"__root", nickname: nickname() || "Admin", email:"(email admin gốc)", role:"admin", _own:true, _me:true }]),
+                ...allUsers.map(u => ({ ...u, _me: me && u.uid === me.uid }))];
+  $("user-count").textContent = `${allUsers.length} tài khoản (chưa tính admin gốc)`;
+  const c = r => list.filter(u => u.role === r).length;
+  $("nd-rf").innerHTML = `<button type="button" data-f="all" aria-pressed="${FIL === "all"}">Tất cả <em>${list.length}</em></button>`
+    + ["admin", ...ROLES].filter(r => c(r)).map(r => `<button type="button" data-f="${r}" aria-pressed="${FIL === r}">${esc(rl(r)[0])} <em>${c(r)}</em></button>`).join("");
+  const shown = list.filter(u => FIL === "all" || u.role === FIL);
+  $("user-list").innerHTML = !allUsers.length && FIL === "all"
+    ? shown.map(rowHTML).join("") + `<p class="nd-empty">Chưa có tài khoản nhân viên nào. Bấm "Thêm tài khoản" để tạo.</p>`
+    : (shown.length ? shown.map(rowHTML).join("") : `<p class="nd-empty">Không có tài khoản nào ở vai trò này.</p>`);
+  $("nd-perm").innerHTML = `<table class="nd-pt"><thead><tr><th>Vai trò</th>${PERM_COLS.map((p, ci) => `<th data-c="${ci}">${p}</th>`).join("")}</tr></thead><tbody>`
+    + ["admin", ...ROLES].map(r => `<tr class="${FIL === r ? "on" : ""}"><td>${chip(r)}</td>${PERM[r].map((v, ci) => `<td data-c="${ci}">${v === 1 ? `<i class="ti ti-check y" aria-label="Có"></i>` : v === 0 ? `<i class="ti ti-minus n" aria-label="Không"></i>` : `<span class="p">${v}</span>`}</td>`).join("")}</tr>`).join("")
+    + `</tbody></table>`;
+  justChanged = null;
+  requestAnimationFrame(movePill);
+}
+function rowHTML(u, k) {
+  return `<div class="nd-ur${justChanged === u.uid ? " nw" : ""}" style="--d:${k * 45}ms">
+    <span class="nd-ua${u._own ? " ring" : ""}" style="background:${rl(u.role)[1]}" aria-hidden="true">${esc(ini(u.nickname || u.email))}</span>
+    <div><b>${esc(u.nickname || "—")}${u._me ? `<span class="nd-me">Bạn</span>` : ""}</b><small title="${esc(u.email)}">${esc(u.email || "—")}</small></div>
+    <div class="em3">${chip(u.role)}<small style="margin-top:2px" title="${esc(rl(u.role)[3])}">${esc(rl(u.role)[3])}</small></div>
+    <div class="nd-act">${u._own
+      ? `<span class="nd-own"><i class="ti ti-lock" title="Admin gốc, không đổi được"></i><span>Admin gốc, không đổi được</span></span>`
+      : `<button class="btn btn-sm" data-ed="${esc(u.uid)}"><i class="ti ti-edit"></i> Sửa</button>
+         <div style="position:relative"><button class="btn btn-sm" data-mo aria-label="Thao tác khác với ${esc(u.nickname || u.email)}" aria-haspopup="menu"><i class="ti ti-dots"></i></button>
+           <div class="nd-mn" role="menu"><button role="menuitem" data-rm="${esc(u.uid)}"><i class="ti ti-user-minus"></i> Gỡ khỏi hệ thống…</button></div></div>`}</div>
+  </div>`;
+}
+function movePill() {
+  const b = $("nd-rf").querySelector('[aria-pressed="true"]'), p = $("nd-pill"); if (!b) return;
+  const r = b.getBoundingClientRect(), w = $("nd-rf").getBoundingClientRect();
+  p.style.width = r.width + "px"; p.style.height = r.height + "px";
+  p.style.transform = `translate(${r.left - w.left + 16}px,${r.top - w.top + 12}px)`;
+}
+addEventListener("resize", movePill);
+$("nd-rf").addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (b) { FIL = b.dataset.f; renderList(); } });
+$("user-list").addEventListener("mousemove", e => {
+  const u = e.target.closest(".nd-ur"); if (!u) return;
+  const b = u.getBoundingClientRect(); u.style.setProperty("--mx", (e.clientX - b.left) + "px"); u.style.setProperty("--my", (e.clientY - b.top) + "px");
+});
+$("user-list").addEventListener("click", e => {
+  const ed = e.target.closest("[data-ed]"); if (ed) { openDlg("edit", ed.dataset.ed); return; }
+  const mo = e.target.closest("[data-mo]");
+  if (mo) { const m = mo.nextElementSibling; document.querySelectorAll(".nd-mn.open").forEach(x => x !== m && x.classList.remove("open")); m.classList.toggle("open"); return; }
+  const rm = e.target.closest("[data-rm]"); if (rm) { rm.closest(".nd-mn").classList.remove("open"); openDlg("rm", rm.dataset.rm); }
+});
+document.addEventListener("mousedown", e => { if (!e.target.closest(".nd-mn,[data-mo]")) document.querySelectorAll(".nd-mn.open").forEach(x => x.classList.remove("open")); });
+$("nd-perm").addEventListener("mouseover", e => {
+  const c = e.target.closest("[data-c]");
+  document.querySelectorAll(".nd-pt .hc,.nd-pt .hx").forEach(x => x.classList.remove("hc", "hx"));
+  if (!c) return;
+  document.querySelectorAll(`.nd-pt [data-c="${c.dataset.c}"]`).forEach(x => x.classList.add("hc"));
+  if (c.tagName === "TD") c.classList.add("hx");
+});
+$("nd-perm").addEventListener("mouseleave", () => document.querySelectorAll(".nd-pt .hc,.nd-pt .hx").forEach(x => x.classList.remove("hc", "hx")));
+const addBtn = $("btn-add-user");
+addBtn.addEventListener("mousemove", e => { if (RM) return; const b = addBtn.getBoundingClientRect(); addBtn.style.transform = `translate(${(e.clientX - b.left - b.width / 2) * .18}px,${(e.clientY - b.top - b.height / 2) * .3}px)`; });
+addBtn.addEventListener("mouseleave", () => addBtn.style.transform = "");
+
+/* ===== Cửa sổ ===== */
+let MODE = null, CUR = null, LAST = null, busy = false;
+const rolePick = sel => `<div class="nd-fl" role="radiogroup" aria-label="Vai trò"><span>Vai trò</span><div class="nd-rg">`
+  + ROLES.map(r => `<label><input type="radio" name="u-role" value="${r}"${r === sel ? " checked" : ""}><span><b>${esc(rl(r)[0])}</b><span>${esc(rl(r)[3])}</span></span></label>`).join("") + `</div></div>`;
+function openDlg(mode, uid) {
+  LAST = document.activeElement; MODE = mode; CUR = allUsers.find(x => x.uid === uid) || null;
+  const sv = $("nd-save"); sv.className = "btn btn-primary"; sv.disabled = false; busy = false;
+  if (mode === "add") {
+    $("nd-dt").textContent = "Thêm tài khoản";
+    $("nd-db").innerHTML = `
+      <div class="nd-fl"><div class="nd-ff"><input id="u-email" type="email" autocomplete="off" placeholder=" "><label for="u-email">Email đăng nhập <em aria-hidden="true">*</em></label></div><span class="h">Nên là email thật để nhân viên tự đặt lại mật khẩu được.</span></div>
+      <div class="nd-fl"><div class="nd-ff nd-pw"><input id="u-pass" type="password" autocomplete="new-password" placeholder=" "><label for="u-pass">Mật khẩu ban đầu (tối thiểu 6 ký tự) <em aria-hidden="true">*</em></label><button type="button" id="u-eye" aria-label="Hiện mật khẩu"><i class="ti ti-eye"></i></button></div><div class="nd-pwm" aria-hidden="true"><i id="u-pwb"></i></div></div>
+      <div class="nd-fl"><div class="nd-ff"><input id="u-nick" placeholder=" "><label for="u-nick">Biệt danh (hiện ở góc trên khi đăng nhập)</label></div></div>
+      ${rolePick("viewer")}`;
+    sv.innerHTML = `<i class="ti ti-user-plus"></i> Tạo tài khoản`;
+  } else if (mode === "edit") {
+    if (!CUR) return;
+    $("nd-dt").textContent = "Sửa tài khoản " + (CUR.nickname || CUR.email || "");
+    $("nd-db").innerHTML = `
+      <label class="nd-fl"><span>Email</span><input value="${esc(CUR.email || "")}" disabled></label>
+      <label class="nd-fl"><span>Biệt danh</span><input id="u-nick" value="${esc(CUR.nickname || "")}"></label>
+      ${rolePick(CUR.role)}
+      <div class="nd-nt"><i class="ti ti-key"></i><span>Đổi mật khẩu: nhân viên tự bấm "Quên mật khẩu?" ở màn đăng nhập, hoặc admin đặt lại trong Firebase Console.</span></div>`;
+    sv.innerHTML = `<i class="ti ti-device-floppy"></i> Lưu`;
+  } else {
+    if (!CUR) return;
+    $("nd-dt").textContent = `Gỡ tài khoản ${CUR.nickname || CUR.email || ""}?`;
+    $("nd-db").innerHTML = `<div class="nd-wb"><i class="ti ti-alert-triangle"></i><span><b>${esc(CUR.nickname || "")}</b> (${esc(CUR.email || "")}) sẽ về mức <b>Chỉ xem</b> cho tới khi anh xóa hẳn họ trong Firebase Console (Authentication → Users). Dữ liệu lô hàng không bị ảnh hưởng.</span></div>`;
+    sv.className = "btn btn-primary dg"; sv.innerHTML = `<i class="ti ti-user-minus"></i> Gỡ tài khoản`;
+  }
+  $("nd-fov").hidden = false;
+  ($("nd-db").querySelector("input:not([disabled])") || sv).focus();
+}
+function closeDlg() { if (busy) return; $("nd-fov").hidden = true; LAST && LAST.focus && LAST.focus(); }
+function fieldErr(id, msg) {
+  const l = $(id).closest(".nd-fl"); l.classList.add("err");
+  if (!l.querySelector(".em2")) l.insertAdjacentHTML("beforeend", `<span class="em2">${esc(msg)}</span>`);
+}
+function shake() { const d = document.querySelector(".nd-dl"); d.classList.remove("shake"); void d.offsetWidth; d.classList.add("shake"); }
+function doneAnim(cb) {
+  const b = $("nd-save"); if (RM) { busy = false; cb(); return; }
+  b.classList.add("busy");
+  b.innerHTML = `<svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.5l3 3 6-6.5"/></svg> Đã lưu`;
+  setTimeout(() => { b.classList.remove("busy"); busy = false; cb(); }, 850);
+}
+async function saveDlg() {
+  if (busy) return;
+  const sv = $("nd-save");
+  if (MODE === "add") {
+    document.querySelectorAll(".nd-fl.err").forEach(x => { x.classList.remove("err"); x.querySelector(".em2")?.remove(); });
+    const email = $("u-email").value.trim(), pass = $("u-pass").value, nick = $("u-nick").value.trim();
+    const role = document.querySelector('[name="u-role"]:checked')?.value || "viewer";
+    let bad = false;
+    if (!email || !/^\S+@\S+\.\S+$/.test(email)) { fieldErr("u-email", email ? "Email chưa đúng dạng." : "Nhập email."); bad = true; }
+    if (pass.length < 6) { fieldErr("u-pass", "Mật khẩu tối thiểu 6 ký tự."); bad = true; }
+    if (bad) { document.querySelector(".nd-fl.err input").focus(); shake(); return; }
+    busy = true; sv.disabled = true; sv.innerHTML = `<i class="ti ti-loader"></i> Đang tạo...`;
+    try {
+      const uid = await createAccount(email, pass);
+      await saveUserProfile(uid, { email, nickname: nick || email, role });
+      sv.disabled = false;
+      justChanged = uid;
+      doneAnim(async () => { closeDlg(); showToast("Đã tạo tài khoản " + (nick || email)); await load(uid); });
+    } catch (e) {
+      busy = false; sv.disabled = false; sv.innerHTML = `<i class="ti ti-user-plus"></i> Tạo tài khoản`;
+      let msg = e.message || "Lỗi không rõ";
+      if (msg.includes("email-already-in-use")) { fieldErr("u-email", "Email này đã có tài khoản."); }
+      else if (msg.includes("invalid-email")) { fieldErr("u-email", "Email không hợp lệ."); }
+      else if (msg.includes("weak-password")) { fieldErr("u-pass", "Mật khẩu quá yếu (tối thiểu 6 ký tự)."); }
+      else { fieldErr("u-email", msg); }
+      shake();
+    }
     return;
   }
-  box.innerHTML = `<table class="data-table">
-    <thead><tr><th>Biệt danh</th><th>Email</th><th>Vai trò</th><th style="width:140px">Thao tác</th></tr></thead>
-    <tbody>${allUsers.map(u => `<tr>
-      <td>${u.nickname || "—"}</td>
-      <td>${u.email || "—"}</td>
-      <td>${ROLE_LABELS[u.role] || u.role || "—"}</td>
-      <td>
-        <button class="btn btn-sm" onclick="editUser('${u.uid}')"><i class="ti ti-edit"></i> Sửa</button>
-        <button class="btn btn-sm btn-danger" onclick="removeUser('${u.uid}')"><i class="ti ti-trash"></i></button>
-      </td>
-    </tr>`).join("")}</tbody>
-  </table>`;
+  if (MODE === "edit") {
+    const nick = $("u-nick").value.trim();
+    const role = document.querySelector('[name="u-role"]:checked')?.value || CUR.role;
+    busy = true; sv.disabled = true;
+    try {
+      await saveUserProfile(CUR.uid, { nickname: nick || CUR.email, role });
+      sv.disabled = false;
+      doneAnim(async () => { closeDlg(); showToast("Đã cập nhật!"); await load(CUR.uid); });
+    } catch (e) { busy = false; sv.disabled = false; uiAlert("Không lưu được: " + (e.message || e), { title: "Lỗi" }); }
+    return;
+  }
+  // Gỡ: xóa hồ sơ vai trò. Tài khoản đăng nhập gốc vẫn còn trong Firebase Console.
+  busy = true; sv.disabled = true;
+  try {
+    await deleteUserProfile(CUR.uid);
+    busy = false; closeDlg(); showToast("Đã gỡ tài khoản!"); await load();
+  } catch (e) { busy = false; sv.disabled = false; uiAlert("Không gỡ được: " + (e.message || e), { title: "Lỗi" }); }
 }
-
-function roleOptions(sel) {
-  return ROLES.map(r => `<option value="${r}" ${r===sel?"selected":""}>${ROLE_LABELS[r]}</option>`).join("");
-}
-
-// THÊM tài khoản mới
-document.getElementById("btn-add-user").addEventListener("click", () => {
-  document.getElementById("user-modal-title").textContent = "Thêm tài khoản";
-  document.getElementById("user-form-body").innerHTML = `
-    <div class="form-group"><label class="form-label">Email (dùng để đăng nhập, nên là email thật)</label>
-      <input type="email" class="form-input" id="u-email" placeholder="nhanvien@gmail.com"></div>
-    <div class="form-group"><label class="form-label">Mật khẩu (tối thiểu 6 ký tự)</label>
-      <input type="text" class="form-input" id="u-pass" placeholder="Mật khẩu ban đầu"></div>
-    <div class="form-group"><label class="form-label">Biệt danh (hiển thị khi đăng nhập)</label>
-      <input class="form-input" id="u-nick" placeholder="VD: ThiXNK"></div>
-    <div class="form-group"><label class="form-label">Vai trò</label>
-      <select class="form-select" id="u-role">${roleOptions("viewer")}</select></div>
-    <div id="u-err" style="color:var(--red-text);font-size:12px;margin-bottom:8px;display:none"></div>
-    <div class="form-footer">
-      <button type="button" class="btn" onclick="closeModalById('modal-user')">Hủy</button>
-      <button type="button" class="btn btn-primary" id="u-create"><i class="ti ti-user-plus"></i> Tạo tài khoản</button>
-    </div>`;
-  document.getElementById("u-create").addEventListener("click", createNew);
-  openModal("modal-user");
+$("btn-add-user").addEventListener("click", () => openDlg("add"));
+$("nd-x").addEventListener("click", closeDlg);
+$("nd-cancel").addEventListener("click", closeDlg);
+$("nd-save").addEventListener("click", saveDlg);
+$("nd-db").addEventListener("click", e => {
+  const b = e.target.closest("#u-eye"); if (!b) return;
+  const p = $("u-pass"), show = p.type === "password";
+  p.type = show ? "text" : "password";
+  b.setAttribute("aria-label", show ? "Ẩn mật khẩu" : "Hiện mật khẩu");
+  b.innerHTML = `<i class="ti ti-eye${show ? "-off" : ""}"></i>`;
+});
+$("nd-db").addEventListener("input", e => {
+  if (e.target.id !== "u-pass") return;
+  const v = e.target.value; let sc = 0;
+  if (v.length >= 6) sc++; if (v.length >= 10) sc++;
+  if (/[0-9]/.test(v) && /[a-zA-Z]/.test(v)) sc++; if (/[^a-zA-Z0-9]/.test(v)) sc++;
+  $("u-pwb").style.width = (v ? Math.max(12, sc * 25) : 0) + "%";
+  $("u-pwb").style.background = ["#C8412B", "#C8412B", "#9A5B00", "#2B7352", "#1F7A70"][sc];
+});
+document.addEventListener("keydown", e => {
+  if ($("nd-fov").hidden) { if (e.key === "Escape") document.querySelectorAll(".nd-mn.open").forEach(x => x.classList.remove("open")); return; }
+  if (e.key === "Escape") { e.preventDefault(); closeDlg(); }
+  else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveDlg(); }
+  else if (e.key === "Tab") {
+    const fs = [...$("nd-fov").querySelectorAll("button,input:not([disabled])")].filter(x => x.offsetParent);
+    const a = fs[0], z = fs[fs.length - 1];
+    if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+  }
 });
 
-async function createNew() {
-  const email = document.getElementById("u-email").value.trim();
-  const pass = document.getElementById("u-pass").value;
-  const nick = document.getElementById("u-nick").value.trim();
-  const role = document.getElementById("u-role").value;
-  const err = document.getElementById("u-err");
-  err.style.display = "none";
-  if (!email || !pass) { err.textContent = "Nhập đủ email và mật khẩu."; err.style.display = "block"; return; }
-  if (pass.length < 6) { err.textContent = "Mật khẩu tối thiểu 6 ký tự."; err.style.display = "block"; return; }
-  const btn = document.getElementById("u-create");
-  btn.disabled = true; btn.textContent = "Đang tạo...";
-  try {
-    const uid = await createAccount(email, pass);
-    await saveUserProfile(uid, { email, nickname: nick || email, role });
-    closeModal("modal-user");
-    showToast("Đã tạo tài khoản " + (nick || email));
-    await load();
-  } catch (e) {
-    let msg = e.message || "Lỗi không rõ";
-    if (msg.includes("email-already-in-use")) msg = "Email này đã có tài khoản.";
-    else if (msg.includes("invalid-email")) msg = "Email không hợp lệ.";
-    else if (msg.includes("weak-password")) msg = "Mật khẩu quá yếu (tối thiểu 6 ký tự).";
-    err.textContent = msg; err.style.display = "block";
-    btn.disabled = false; btn.innerHTML = '<i class="ti ti-user-plus"></i> Tạo tài khoản';
-  }
-}
-
-// SỬA biệt danh / vai trò
-window.editUser = function(uid) {
-  const u = allUsers.find(x => x.uid === uid);
-  if (!u) return;
-  document.getElementById("user-modal-title").textContent = "Sửa tài khoản";
-  document.getElementById("user-form-body").innerHTML = `
-    <div class="form-group"><label class="form-label">Email</label>
-      <input class="form-input" value="${u.email||""}" disabled></div>
-    <div class="form-group"><label class="form-label">Biệt danh</label>
-      <input class="form-input" id="u-nick" value="${u.nickname||""}"></div>
-    <div class="form-group"><label class="form-label">Vai trò</label>
-      <select class="form-select" id="u-role">${roleOptions(u.role)}</select></div>
-    <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px">Đổi mật khẩu: nhân viên tự bấm "Quên mật khẩu?" ở màn đăng nhập, hoặc admin đặt lại trong Firebase Console.</div>
-    <div class="form-footer">
-      <button type="button" class="btn" onclick="closeModalById('modal-user')">Hủy</button>
-      <button type="button" class="btn btn-primary" id="u-save"><i class="ti ti-device-floppy"></i> Lưu</button>
-    </div>`;
-  document.getElementById("u-save").addEventListener("click", async () => {
-    const nick = document.getElementById("u-nick").value.trim();
-    const role = document.getElementById("u-role").value;
-    await saveUserProfile(uid, { nickname: nick || u.email, role });
-    closeModal("modal-user");
-    showToast("Đã cập nhật!");
-    await load();
-  });
-  openModal("modal-user");
-};
-
-// XÓA vai trò (gỡ quyền). Tài khoản đăng nhập gốc vẫn còn trong Firebase Console.
-window.removeUser = async function(uid) {
-  const u = allUsers.find(x => x.uid === uid);
-  if (!confirm(`Gỡ tài khoản "${u?.nickname||u?.email||''}" khỏi hệ thống?\n\nNgười này sẽ về mức "Chỉ xem" cho tới khi bạn xóa hẳn họ trong Firebase Console (Authentication → Users).`)) return;
-  await deleteUserProfile(uid);
-  showToast("Đã gỡ tài khoản!");
-  await load();
-};
-
-async function load() {
+async function load(changed) {
   try { allUsers = await getAllUsers(); }
   catch (e) { allUsers = []; }
+  justChanged = changed || null;
   renderList();
 }
 
 // Chỉ ADMIN mới vào được trang này
-onAuthChange(user => {
+onAuthChange(async user => {
   if (!user) { location.href = "index.html"; return; }
   updateTopUI();
-  if (!isAdmin()) { alert("Bạn không có quyền truy cập trang quản lý tài khoản."); location.href = "index.html"; return; }
+  if (!isAdmin()) { await uiAlert("Bạn không có quyền truy cập trang quản lý tài khoản.", { title: "Không có quyền" }); location.href = "index.html"; return; }
   load();
 });
 </script>

@@ -94,7 +94,8 @@ export function formatDate(str) {
   if (!str) return "—";
   const d = new Date(str);
   if (isNaN(d)) return str;
-  return (d.getMonth()+1).toString().padStart(2,"0") + "/" + d.getDate().toString().padStart(2,"0");
+  // 4.0: hiển thị ngày/tháng (DD/MM)
+  return d.getDate().toString().padStart(2,"0") + "/" + (d.getMonth()+1).toString().padStart(2,"0");
 }
 
 export function calcCBM(d, w, h) {

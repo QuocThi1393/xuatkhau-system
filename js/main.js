@@ -730,7 +730,7 @@ function lhStepper(s, today) {
     if (firstFuture >= 0 && ds[firstFuture] === today) tp = undefined;   // hôm nay đúng mốc → nhãn dưới mốc đã đủ
     if (tp === undefined) {}
     else if (tp !== null) h += `<div class="td" style="left:${tp}%"><b>Hôm nay</b></div>`;
-    else h += `<div class="td" style="left:-30px"><b>Hôm nay</b></div>`;
+    else h += `<div class="tdb"><b>Hôm nay</b></div>`;   // hôm nay trước mốc đầu: nhãn bên trái, nối 1 đoạn vào chấm
   }
   let nx = false;
   L.forEach((n, i) => {
@@ -753,16 +753,15 @@ function lhStepper(s, today) {
 
 function lhInfo(s) {
   const mode = lhMode(s);
-  const it = (ic, t, v) => `<span><i class="ti ti-${ic}"></i>${t} ${v ? `<b>${lhEsc(v)}</b>` : `<em class="q">chưa có</em>`}</span>`;
+  const it = (ic, t, v) => `<span><i class="ti ti-${ic}"></i>${t} ${v ? `<b class="cp" data-cp="${lhEsc(v)}" title="Bấm để chép">${lhEsc(v)}</b>` : `<em class="q">chưa có</em>`}</span>`;
   let h = it(mode === "AIR" ? "plane" : mode === "CPN" ? "truck-delivery" : "ship", mode === "AIR" ? "Chuyến bay" : mode === "CPN" ? "Chuyển phát" : "Tàu", s.vessel);
   if (mode === "LCL") h += `<span><i class="ti ti-box"></i>Cont <b>LCL, đi ghép</b></span>`;
   else if (mode === "KNQ") h += `<span><i class="ti ti-building-warehouse"></i><b>Kho ngoại quan</b></span>`;
   else if (!mode) {
     const conts = (s.containers && s.containers.length) ? s.containers
                 : (s.contNo || s.sealNo) ? [{ type:"", no:s.contNo, seal:s.sealNo }] : [];
-    conts.forEach(c => {
-      h += `<span><i class="ti ti-container"></i>${lhEsc(c.type || "Cont")} ${c.no ? `<b>${lhEsc(c.no)}</b> · Seal <b>${lhEsc(c.seal || "—")}</b>` : `<em class="q">chưa có số cont</em>`}</span>`;
-    });
+    if (conts.length) h += `<div class="cts">${conts.map(c =>
+      `<span><i class="ti ti-container"></i><u>${lhEsc(c.type || "Cont")}</u> ${c.no ? `<b class="cp" data-cp="${lhEsc(c.no)}" title="Bấm để chép">${lhEsc(c.no)}</b> · Seal ${c.seal ? `<b class="cp" data-cp="${lhEsc(c.seal)}" title="Bấm để chép">${lhEsc(c.seal)}</b>` : "<b>—</b>"}` : `<em class="q">chưa có số cont</em>`}</span>`).join("")}</div>`;
   }
   if (s.lcId) h += `<span><i class="ti ti-credit-card"></i><b>Đã gán LC</b></span>`;
   return `<div class="lh-inf">${h}</div>`;
@@ -771,7 +770,7 @@ function lhInfo(s) {
 function lhIds(s, today) {
   const mode = lhMode(s);
   const etdPast = s.etd && s.etd < today;
-  const it = (ic, t, v, miss) => `<span><i class="ti ti-${ic}"></i>${t} ${v ? `<b title="${lhEsc(v)}">${lhEsc(v)}</b>` : `<em class="${miss ? "" : "q"}">chưa có</em>`}</span>`;
+  const it = (ic, t, v, miss) => `<span><i class="ti ti-${ic}"></i>${t} ${v ? `<b class="cp" data-cp="${lhEsc(v)}" title="${lhEsc(v)} · bấm để chép">${lhEsc(v)}</b>` : `<em class="${miss ? "" : "q"}">chưa có</em>`}</span>`;
   let h = "";
   if (mode !== "CPN") h += it("bookmark", mode === "AIR" ? "AWB" : "Booking", s.booking, false);
   h += it("file-certificate", "TKHQ", s.tkhq, etdPast);
@@ -952,6 +951,24 @@ window.editPeriod = async function(shipId) {
   });
 };
 
+// 4.0: bấm số Booking/AWB, TKHQ, tàu, cont, seal trên dòng lô = chép luôn, không mở chi tiết.
+// Bôi đen chữ trên dòng cũng không mở chi tiết.
+async function lhCopy(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch (e2) {} t.remove(); }
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest?.(".lh-rw .cp");
+  if (b) {
+    e.stopPropagation(); e.preventDefault();
+    lhCopy(b.dataset.cp || b.textContent.trim());
+    b.classList.add("ok"); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove("ok"), 1200);
+    showToast(`Đã chép: ${b.dataset.cp || b.textContent.trim()}`);
+    return;
+  }
+  const rw = e.target.closest?.(".lh-rw");
+  if (rw) { const sel = String(window.getSelection?.() || ""); if (sel.trim() && rw.contains(window.getSelection().anchorNode)) { e.stopPropagation(); } }
+}, true);
 window.toggleCard = function(id) {
   const detail = document.getElementById("detail-"+id);
   if (!detail) return;

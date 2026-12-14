@@ -838,3 +838,13 @@ html.ui4 .u4-stp { width:120px; height:84px; border:1px solid var(--line); borde
 html.ui4 .u4-stp img { max-width:100%; max-height:100%; object-fit:contain; }
 @media (max-width:640px) { html.ui4 .u4-dnm { grid-template-columns:1fr; } }
 html.ui4 .u4-ebar .btn, html.ui4 .u4-tpl .btn, html.ui4 .u4-warnbar .btn { white-space:nowrap; flex:none; }
+/* 4.0 sửa 14/12: dòng Tàu/Cont thẳng cột Đóng hàng, cont xếp dọc; bấm số để chép; nhãn Hôm nay trước mốc đầu */
+.lh-inf { margin-left:38px; align-items:flex-start; }
+.lh-inf .cts { display:flex; flex-direction:column; gap:2px; }
+.lh-inf .cts u { text-decoration:none; display:inline-block; min-width:38px; }
+.lh-rw b.cp { cursor:copy; border-radius:3px; padding:0 2px; margin:0 -2px; transition:background .15s; user-select:all; }
+.lh-rw b.cp:hover { background:var(--soft); color:var(--pri); }
+.lh-rw b.cp.ok { background:var(--pri); color:var(--on-pri); }
+.lh-st .tdb { position:absolute; top:7px; left:-12px; width:12px; height:2px; background:var(--today); pointer-events:none; z-index:1; }
+.lh-st .tdb b { position:absolute; right:100%; top:50%; transform:translateY(-50%); font-size:12px; font-weight:500; color:#fff; background:var(--today); border-radius:4px; padding:0 5px; line-height:17px; white-space:nowrap; }
+html.ui4[data-theme="dark"] .lh-st .tdb b { color:#1A0D0A; }

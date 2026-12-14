@@ -496,6 +496,7 @@ export function updateFabWarnings(warns, onClick) {
   const GROUPS = [
     { when:"today",    ic:"alert-triangle", cls:"u4-t-today", head:"Cắt máng hôm nay · chưa tờ khai", tag:"Hôm nay" },
     { when:"tomorrow", ic:"clock",          cls:"u4-t-tmr",   head:"Cắt máng ngày mai · chưa tờ khai", tag:"Ngày mai" },
+    { when:"nolink",   ic:"link-off",       cls:"u4-t-tmr",   head:"Lô chưa liên kết khách hàng",       tag:"Cần sửa" },
     { when:"late",     ic:"package-off",    cls:"u4-t-late",  head:"Tàu đã chạy, lô chưa hoàn tất",     tag:"Chưa xong" },
   ];
   let html = "";

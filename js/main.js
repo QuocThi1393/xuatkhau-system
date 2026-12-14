@@ -139,47 +139,140 @@ document.getElementById("btn-login-toggle").addEventListener("click", async () =
   else openModal("modal-login");
 });
 
+// 4.0: màn đăng nhập (giữ id cũ f-login-email, f-admin-pw, login-error, link-forgot, btn-do-login)
+const lgRM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function lgShake() {
+  if (lgRM) return;
+  const c = document.querySelector("#modal-login .lgc");
+  c.classList.remove("shake"); void c.offsetWidth; c.classList.add("shake");
+}
+function lgBusy(b, on, txt) {
+  if (on) { b.dataset.h = b.innerHTML; b.classList.add("busy"); b.innerHTML = `<i class="ti ti-loader-2 lg-spin"></i><span>${txt}</span>`; }
+  else if (b.dataset.h) { b.classList.remove("busy"); b.innerHTML = b.dataset.h; }
+}
+function lgErr(msg, field) {
+  const errEl = document.getElementById("login-error");
+  document.getElementById("login-error-tx").textContent = msg;
+  errEl.style.display = "flex";
+  document.querySelectorAll("#lg-view-login .ff2.bad").forEach(x => x.classList.remove("bad"));
+  if (field) document.getElementById(field)?.closest(".ff2")?.classList.add("bad");
+  lgShake();
+}
 async function doLogin() {
-  const email = document.getElementById("f-login-email").value;
+  const email = document.getElementById("f-login-email").value.trim();
   const pw = document.getElementById("f-admin-pw").value;
   const errEl = document.getElementById("login-error");
+  const btn = document.getElementById("btn-do-login");
   errEl.style.display = "none";
-  document.getElementById("login-info").style.display = "none";
+  document.querySelectorAll("#lg-view-login .ff2.bad").forEach(x => x.classList.remove("bad"));
+  if (!email) { lgErr("Nhập email.", "f-login-email"); document.getElementById("f-login-email").focus(); return; }
+  if (!pw) { lgErr("Nhập mật khẩu.", "f-admin-pw"); document.getElementById("f-admin-pw").focus(); return; }
+  if (btn.classList.contains("busy")) return;
+  lgBusy(btn, true, "Đang đăng nhập…");
   try {
     await loginUser(email, pw);
-    closeModal("modal-login");
-    document.getElementById("f-admin-pw").value = "";
+    btn.classList.remove("busy");
+    btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Đã đăng nhập</span>`;
+    setTimeout(() => {
+      closeModal("modal-login");
+      btn.innerHTML = btn.dataset.h;
+      document.getElementById("f-admin-pw").value = "";
+    }, lgRM ? 0 : 450);
     showToast("Đăng nhập thành công!");
     // onAuthChange sẽ tự cập nhật giao diện + tải dữ liệu
   } catch (e) {
-    errEl.style.display = "block";
+    lgBusy(btn, false);
+    lgErr("Sai email hoặc mật khẩu. Thử lại, hoặc bấm Quên mật khẩu.", "f-admin-pw");
+    document.getElementById("f-admin-pw").select();
   }
 }
 document.getElementById("btn-do-login").addEventListener("click", doLogin);
 document.getElementById("f-admin-pw").addEventListener("keydown", e => {
   if (e.key === "Enter") doLogin();
 });
+document.getElementById("f-admin-pw").addEventListener("keyup", e => {
+  document.getElementById("lg-caps").hidden = !(e.getModifierState && e.getModifierState("CapsLock"));
+});
 document.getElementById("f-login-email").addEventListener("keydown", e => {
   if (e.key === "Enter") document.getElementById("f-admin-pw").focus();
 });
+document.getElementById("lg-eye").addEventListener("click", () => {
+  const pw = document.getElementById("f-admin-pw"), eye = document.getElementById("lg-eye");
+  const show = pw.type === "password";
+  pw.type = show ? "text" : "password";
+  eye.setAttribute("aria-label", show ? "Ẩn mật khẩu" : "Hiện mật khẩu");
+  eye.innerHTML = `<i class="ti ti-eye${show ? "-off" : ""}"></i>`;
+  pw.focus();
+});
 
-// Quên mật khẩu: gửi link đặt lại qua email
-document.getElementById("link-forgot").addEventListener("click", async (ev) => {
-  ev.preventDefault();
-  const email = (document.getElementById("f-login-email").value || "").trim();
-  const errEl = document.getElementById("login-error");
-  const infoEl = document.getElementById("login-info");
-  errEl.style.display = "none"; infoEl.style.display = "none";
-  if (!email) { errEl.textContent = "Nhập email vào ô trên rồi bấm Quên mật khẩu."; errEl.style.display = "block"; return; }
+// Quên mật khẩu: chuyển sang khung Đặt lại, gửi link qua email (như cũ)
+function lgView(forgot) {
+  document.getElementById("lg-view-login").hidden = forgot;
+  document.getElementById("lg-view-forgot").hidden = !forgot;
+  if (forgot) {
+    document.getElementById("lg-email2").value = (document.getElementById("f-login-email").value || "").trim();
+    document.getElementById("lg-ok2").hidden = true;
+    document.getElementById("lg-err2").hidden = true;
+    setTimeout(() => document.getElementById("lg-email2").focus(), 30);
+  } else setTimeout(() => document.getElementById("f-login-email").focus(), 30);
+}
+document.getElementById("link-forgot").addEventListener("click", ev => { ev.preventDefault(); lgView(true); });
+document.getElementById("lg-back").addEventListener("click", () => lgView(false));
+async function lgSendReset() {
+  const email = (document.getElementById("lg-email2").value || "").trim();
+  const err = document.getElementById("lg-err2"), ok = document.getElementById("lg-ok2"), btn = document.getElementById("lg-send");
+  err.hidden = true; ok.hidden = true;
+  document.getElementById("lg-email2").closest(".ff2").classList.remove("bad");
+  if (!email) { err.querySelector("span").textContent = "Nhập email để nhận link."; err.hidden = false; document.getElementById("lg-email2").closest(".ff2").classList.add("bad"); lgShake(); return; }
+  lgBusy(btn, true, "Đang gửi…");
   try {
     await resetPassword(email);
-    infoEl.textContent = "Đã gửi link đặt lại mật khẩu tới " + email + ". Kiểm tra hộp thư (cả mục Spam).";
-    infoEl.style.display = "block";
+    lgBusy(btn, false);
+    document.getElementById("lg-okm").textContent = email;
+    ok.hidden = false;
   } catch (e) {
-    errEl.textContent = "Không gửi được. Kiểm tra lại email.";
-    errEl.style.display = "block";
+    lgBusy(btn, false);
+    err.querySelector("span").textContent = "Không gửi được. Kiểm tra lại email.";
+    err.hidden = false; lgShake();
   }
-});
+}
+document.getElementById("lg-send").addEventListener("click", lgSendReset);
+document.getElementById("lg-email2").addEventListener("keydown", e => { if (e.key === "Enter") lgSendReset(); });
+// Đăng nhập không phải form "chưa lưu": Esc đóng luôn, không hỏi lại
+["input","change"].forEach(t => document.getElementById("modal-login").addEventListener(t, () => { delete document.getElementById("modal-login").dataset.dirty; }));
+// Khi mở: về khung đăng nhập, chạy nền aurora
+new MutationObserver(() => {
+  const m = document.getElementById("modal-login");
+  if (m.classList.contains("open")) { if (!document.getElementById("lg-view-forgot").hidden) lgView(false); lgAurora(); }
+}).observe(document.getElementById("modal-login"), { attributes: true, attributeFilter: ["class"] });
+// Nền aurora chạy theo chuột (dừng khi giảm chuyển động, tab ẩn hoặc cửa sổ đóng)
+let _lgAurOn = false;
+function lgAurora() {
+  if (_lgAurOn) return;
+  const c = document.getElementById("lg-aur"); if (!c) return;
+  const x = c.getContext("2d"); if (!x) return;
+  _lgAurOn = true;
+  let w, h, t = 0, mx = .3, my = .3;
+  const fit = () => { const r = c.getBoundingClientRect(); w = c.width = Math.max(1, r.width * devicePixelRatio); h = c.height = Math.max(1, r.height * devicePixelRatio); };
+  fit(); addEventListener("resize", fit);
+  c.parentElement.addEventListener("pointermove", e => { const r = c.getBoundingClientRect(); mx = (e.clientX - r.left) / r.width; my = (e.clientY - r.top) / r.height; });
+  const B = [["#2B7352",.25,.3,.55],["#3FA06E",.7,.2,.45],["#E1A731",.6,.85,.35],["#1F7A70",.2,.8,.5]];
+  const open = () => document.getElementById("modal-login").classList.contains("open");
+  function f() {
+    if (!w) fit();
+    x.fillStyle = "#123826"; x.fillRect(0, 0, w, h);
+    x.globalCompositeOperation = "lighter";
+    B.forEach(([col,bx,by,r], i) => {
+      const px = (bx + Math.sin(t*.0006*(i+1)+i)*.12 + (mx-.5)*.08) * w, py = (by + Math.cos(t*.0005*(i+2)+i)*.1 + (my-.5)*.08) * h;
+      const g = x.createRadialGradient(px, py, 0, px, py, r * Math.max(w, h));
+      g.addColorStop(0, col + "AA"); g.addColorStop(1, col + "00");
+      x.fillStyle = g; x.fillRect(0, 0, w, h);
+    });
+    x.globalCompositeOperation = "source-over"; t += 16;
+    if (!lgRM && !document.hidden && open()) requestAnimationFrame(f); else _lgAurOn = false;
+  }
+  requestAnimationFrame(() => { fit(); f(); });
+}
 
 // ====== IMPORT / THÊM LÔ (bảng Excel trống) ======
 function emptyRows(n) {
@@ -402,7 +495,40 @@ document.getElementById("btn-confirm-import-plan").addEventListener("click", asy
   showToast(`Xong! Tạo ${create.length} · Ghi đè ${ow.length}`);
 });
 
-// ====== DANH SÁCH CARD ======
+// ====== DANH SÁCH LÔ HÀNG (4.0) ======
+// Nhóm: Sắp cắt máng (≤3 ngày, chưa tờ khai) · Đang chuẩn bị · Đã chạy tàu, chờ chứng từ · Hoàn tất.
+// Giữ id cũ: card-{id} (khối lô), detail-{id} (chi tiết), cv-{id} (mũi tên) cho các chỗ khác dùng.
+const LH_URGENT_DAYS = 3;
+const LH_DOW = ["CN","T2","T3","T4","T5","T6","T7"];
+let lhKpiStep = null;        // bấm ô tiến độ tháng → chỉ hiện lô CHƯA xong bước này
+let lhShowDone = false;      // nhóm Hoàn tất đang mở (khi lọc "Chưa xong")
+let allCustomers = [];       // danh sách khách (để báo lô chưa liên kết khách hàng)
+let _unsubCustomers = null;
+const lhEsc = t => String(t ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const lhStepDone = (s, id) => { const v = (s.checklist||{})[id]; return v === "done" || v === "skip"; };
+const lhIsDone = s => getProgress(s.checklist).pct === 100;
+function lhDays(iso, todayISO) {
+  if (!iso) return null;
+  const a = new Date(iso + "T00:00:00"), b = new Date(todayISO + "T00:00:00");
+  return Math.round((a - b) / 86400000);
+}
+function lhDM(iso) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso||""); return m ? `${m[3]}/${m[2]}` : "—"; }
+function lhDowOf(iso) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso||""); return m ? LH_DOW[new Date(+m[1], +m[2]-1, +m[3]).getDay()] : ""; }
+function lhMode(s) {
+  const C = (s.container||"").toUpperCase();
+  if (C.includes("AIR")) return "AIR";
+  if (C.includes("LCL")) return "LCL";
+  if (C.includes("CPN") || C.includes("OCS")) return "CPN";
+  if (C.includes("KNQ")) return "KNQ";
+  return "";
+}
+function lhUnlinked(s) {
+  if (!allCustomers.length) return [];
+  const known = new Set(allCustomers.map(c => normName(c.name)));
+  return [...new Set((s.orders||[]).map(o => o.customer).filter(Boolean))].filter(n => !known.has(normName(n)));
+}
+function lhMonthOf(s) { return s.period || (s.stuffingDate||"").slice(0,7); }
+
 function sortShipments(list) {
   return [...list].sort((a,b) => {
     const da = a.stuffingDate || a.shipDate || "9999";
@@ -412,6 +538,15 @@ function sortShipments(list) {
   });
 }
 
+const LH_KPI = [
+  { id: 3,  label: "Request booking" },
+  { id: 4,  label: "Đã có booking" },
+  { id: 5,  label: "Đã có HS + CO form" },
+  { id: 8,  label: "Tờ khai hải quan" },
+  { id: 9,  label: "Gửi chứng từ nháp" },
+  { id: 11, label: "Hoàn tất lô hàng" },
+];
+
 function renderList() {
   const filterVal = document.getElementById("filter-status").value;
   const filterMonth = document.getElementById("filter-month").value;
@@ -420,201 +555,315 @@ function renderList() {
   const container = document.getElementById("shipment-list");
   const admin = isAdmin();
 
-  // Đổ danh sách tháng vào dropdown
-  const months = [...new Set(allShipments.map(s=>s.period).filter(Boolean))].sort().reverse();
+  // Tháng: có cả tháng hiện tại và tháng đang chọn dù chưa có lô
+  const now = new Date();
+  const thisMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`;
   const monthSel = document.getElementById("filter-month");
   const curMonth = monthSel.value;
+  const months = [...new Set([...allShipments.map(s=>s.period).filter(Boolean), thisMonth, curMonth].filter(Boolean))].sort().reverse();
   monthSel.innerHTML = `<option value="">Tất cả tháng</option>` + months.map(m => {
     const [y,mo] = m.split("-");
     return `<option value="${m}" ${m===curMonth?"selected":""}>Tháng ${mo}/${y}</option>`;
   }).join("");
+  monthSel.value = curMonth;
 
-  // Đổ danh sách khách hàng vào dropdown (lấy từ đơn hàng các lô)
+  // Khách hàng (lấy từ đơn hàng các lô)
   const custs = [...new Set(allShipments.flatMap(s => (s.orders||[]).map(o=>o.customer)).filter(Boolean))].sort();
   const custSel = document.getElementById("filter-customer");
   const curCust = custSel.value;
   custSel.innerHTML = `<option value="">Tất cả khách</option>` + custs.map(c =>
-    `<option value="${c}" ${c===curCust?"selected":""}>${c}</option>`).join("");
+    `<option value="${lhEsc(c)}" ${c===curCust?"selected":""}>${lhEsc(c)}</option>`).join("");
 
   const openCards = new Set();
-  document.querySelectorAll(".card-detail.open").forEach(el => openCards.add(el.id.replace("detail-","")));
+  document.querySelectorAll("#shipment-list .card-detail.open").forEach(el => openCards.add(el.id.replace("detail-","")));
 
-  let list = sortShipments(allShipments);
-  if (filterVal) {
-    list = list.filter(s => {
-      const { label } = getStatus(s.checklist);
-      return (filterVal==="done"&&label==="Hoàn tất") || (filterVal==="booking"&&label==="Chờ booking")
-          || (filterVal==="processing"&&label==="Đang xử lý") || (filterVal==="pending"&&label==="Chờ xử lý");
-    });
-  }
-  if (filterMonth) {
-    list = list.filter(s => s.period === filterMonth);
-  }
-  if (filterCust) {
-    list = list.filter(s => (s.orders||[]).some(o => o.customer === filterCust));
-  }
+  // Lọc theo tháng, khách, ô tìm (chưa lọc tình trạng → để đếm số trên nút)
+  let base = sortShipments(allShipments);
+  if (filterMonth) base = base.filter(s => s.period === filterMonth);
+  if (filterCust) base = base.filter(s => (s.orders||[]).some(o => o.customer === filterCust));
   if (filterInv) {
-    list = list.filter(s => (s.invoiceNo||"").toLowerCase().includes(filterInv));
+    base = base.filter(s => [s.invoiceNo, s.booking, s.vessel, s.tkhq, s.port,
+      ...(s.containers||[]).map(c => c.no), s.contNo,
+      ...(s.orders||[]).map(o => o.customer)].filter(Boolean).join(" ").toLowerCase().includes(filterInv));
   }
 
-  document.getElementById("shipment-count").textContent = list.length + " lô hàng · sắp theo ngày đóng hàng";
+  // Dải tiến độ tháng (tháng đang chọn; "Tất cả tháng" → tháng hiện tại)
+  renderListKpi(filterMonth || thisMonth);
+  if (lhKpiStep) base = base.filter(s => !lhStepDone(s, lhKpiStep) && (!filterMonth ? lhMonthOf(s) === thisMonth : true));
+
+  const nDone = base.filter(lhIsDone).length;
+  document.getElementById("lh-n-open").textContent = base.length - nDone;
+  document.getElementById("lh-n-done").textContent = nDone;
+  document.getElementById("lh-n-all").textContent = base.length;
+  document.querySelectorAll("#lh-seg button").forEach(b => {
+    b.classList.toggle("on", b.dataset.v === filterVal);
+    b.setAttribute("aria-pressed", String(b.dataset.v === filterVal));
+  });
+
+  let list = base;
+  if (filterVal === "done") list = base.filter(lhIsDone);
+
+  const kpiTx = lhKpiStep ? ` · đang lọc: chưa xong "${LH_KPI.find(k=>k.id===lhKpiStep)?.label}"` : "";
+  document.getElementById("shipment-count").textContent = `${list.length} lô hàng · sắp theo ngày đóng hàng${kpiTx}`;
   if (!list.length) {
-    container.innerHTML = `<div class="empty-state"><i class="ti ti-package"></i><p>Chưa có lô hàng nào</p></div>`;
+    container.innerHTML = `<div class="empty-state"><i class="ti ti-package"></i><p>${lhKpiStep ? "Không có lô nào chưa xong bước này" : "Chưa có lô hàng nào"}</p></div>`;
     return;
   }
-  container.innerHTML = "";
-  list.forEach(s => container.appendChild(buildCard(s, admin)));
-  openCards.forEach(id => {
-    document.getElementById("detail-"+id)?.classList.add("open");
-    document.getElementById("cv-"+id)?.classList.add("open");
-  });
-}
 
-function buildCard(s, admin) {
-  const { done, total, pct } = getProgress(s.checklist);
-  const status = getStatus(s.checklist);
-  const isAir = (s.container||"").toUpperCase().includes("AIR");
-  const isDone = done === total;
-  const card = document.createElement("div");
-  card.className = "shipment-card";
-  card.id = "card-"+s.id;
-  // Card hoàn tất → nền xanh nhẹ (có bản dark trong style.css)
-  if (isDone) card.classList.add("card-done");
-
-  // === Lộ trình vận chuyển: 4 mốc (tô theo mốc đã qua, cắt máng khẩn cấp nháy đỏ) ===
-  const _todayISO = tbLocalISO(new Date());
-  const _tmrD = new Date(); _tmrD.setDate(_tmrD.getDate()+1);
-  const _tmrISO = tbLocalISO(_tmrD);
-  const _ck8 = (s.checklist||{})[8];
-  const cutUrgent = s.cyCut && _ck8 !== "done" && _ck8 !== "skip" && (s.cyCut === _todayISO || s.cyCut === _tmrISO);
-  const routeNodes = [
-    { ic:"building-warehouse", date:s.stuffingDate, label:"Đóng hàng" },
-    { ic:"scissors",           date:s.cyCut,        label:"Cắt máng", urgent:cutUrgent },
-    { ic:"plane-departure",    date:s.etd,          label:"ETD" },
-    { ic:"ship",               date:s.eta,          label:"Arrival" },
+  // Chia nhóm
+  const today = tbLocalISO(now);
+  const G = [
+    { key:"cut",  title:"Sắp cắt máng", sub:`trong ${LH_URGENT_DAYS} ngày tới, chưa tờ khai`, ic:"alarm", warn:true, r:[] },
+    { key:"prep", title:"Đang chuẩn bị", ic:"clipboard-list", r:[] },
+    { key:"sail", title:"Đã chạy tàu, chờ chứng từ", ic:"ship", r:[] },
+    { key:"done", title:"Hoàn tất", ic:"circle-check", r:[] },
   ];
-  let timelineHTML = "";
-  routeNodes.forEach((n,i) => {
-    const passed = n.date && n.date <= _todayISO;
-    if (i>0) {
-      const prev = routeNodes[i-1];
-      const prevPassed = prev.date && prev.date <= _todayISO;
-      timelineHTML += `<div class="ch-tl-line${prevPassed?" tlp":""}"></div>`;
-    }
-    const icCls = n.urgent ? "tlu" : passed ? "tlp" : "tlo";
-    timelineHTML += `<div class="ch-tl-node"><div class="ch-tl-ic ${icCls}"><i class="ti ti-${n.ic}"></i></div><div class="ch-tl-date${n.urgent?" tlu-date":""}">${formatDate(n.date)}</div><div class="ch-tl-lbl">${n.label}</div></div>`;
+  list.forEach(s => {
+    if (lhIsDone(s)) { G[3].r.push(s); return; }
+    const dc = lhDays(s.cyCut, today);
+    if (dc !== null && dc >= 0 && dc <= LH_URGENT_DAYS && !lhStepDone(s, 8)) { G[0].r.push(s); return; }
+    if (s.etd && s.etd < today) { G[2].r.push(s); return; }
+    G[1].r.push(s);
   });
 
-  // === Tàu + container / hình thức xuất ===
-  const C = (s.container||"").toUpperCase();
-  let bigMode = null;
-  if (C.includes("AIR")) bigMode = { txt:"AIR", color:"blue" };
-  else if (C.includes("LCL")) bigMode = { txt:"LCL", color:"teal" };
-  else if (C.includes("CPN")) bigMode = { txt:"CPN", color:"amber" };
-  else if (C.includes("KNQ")) bigMode = { txt:"KNQ", color:"purple" };
-  const conts = (s.containers && s.containers.length) ? s.containers
-              : (s.contNo||s.sealNo) ? [{type:"", no:s.contNo, seal:s.sealNo}] : [];
-  let contHTML;
-  if (!bigMode && conts.length) {
-    const rows = conts.map(c => {
-      const tcls = (c.type||"").includes("40") ? "ch-cont-type t40" : "ch-cont-type";
-      return `<div class="ch-cont-line"><span class="${tcls}">${c.type||"CONT"}</span><span class="ch-cont-no">${c.no||"—"}</span><span class="ch-cont-seal">Seal: ${c.seal||"—"}</span></div>`;
-    }).join("");
-    const more = conts.length > 3 ? `<div class="ch-cont-more">${conts.length} container — cuộn để xem hết</div>` : "";
-    contHTML = `<div class="ch-cont-list">${rows}</div>${more}`;
-  } else {
-    const big = bigMode || { txt:(s.container||"—"), color:"gray" };
-    contHTML = `<div><span class="ch-mode-chip ${big.color}">${big.txt}</span></div>`;
-  }
-
-  // === Thanh tiến trình các bước (bấm để đổi trạng thái nếu là admin) ===
-  const nextStep = CHECKLIST_STEPS.find(st => {
-    const v = (s.checklist||{})[st.id];
-    return v !== "done" && v !== "skip";
+  const unlinkedAll = new Set();
+  let html = "";
+  G.forEach(g => {
+    if (!g.r.length) return;
+    const foldable = g.key === "done" && filterVal === "open";
+    const showRows = !foldable || lhShowDone;
+    html += `<div class="lh-gh${g.warn?" w":""}"><i class="ti ti-${g.ic}"></i>${g.title}<span class="n">${g.r.length} lô</span>${g.sub?`<span class="sub">${g.sub}</span>`:""}${foldable?`<button type="button" class="tg" onclick="lhToggleDone()" aria-expanded="${lhShowDone}">${lhShowDone?"Thu gọn":"Mở danh sách"}<i class="ti ti-chevron-${lhShowDone?"up":"down"}"></i></button>`:""}</div>`;
+    if (showRows) g.r.forEach(s => { html += buildCard(s, admin, today, openCards.has(s.id)); });
   });
-  const stepbarHTML = CHECKLIST_STEPS.map(step => {
-    const state = (s.checklist||{})[step.id] || "pending";
-    let cls = state==="done"?"done":state==="skip"?"skip":"pending";
-    if (nextStep && step.id === nextStep.id) cls += " next";
-    return `<div class="ch-step ${cls}" title="${step.label}" ${admin?`style="cursor:pointer" onclick="ckToggle('${s.id}',${step.id},'${state}',${step.skippable})"`:""}><span class="ch-step-num">${step.short}</span><span class="ch-step-bar"></span></div>`;
-  }).join("");
-
-  const ordersCount = (s.orders||[]).length;
-
-  const listHTML = CHECKLIST_STEPS.map(step => {
-    const state = (s.checklist||{})[step.id] || "pending";
-    let cls = "ck-list-item" + (state==="done"?" ck-done":state==="skip"?" ck-skipped":"");
-    if (nextStep && step.id === nextStep.id) cls += " ck-next";
-    const ic = state==="done"?"check":state==="skip"?"minus":"circle-dashed";
-    return `<div class="${cls}" title="${step.label}" ${admin?"style='cursor:pointer'":""} onclick="${admin?`ckToggle('${s.id}',${step.id},'${state}',${step.skippable})`:''}">
-      <i class="ti ti-${ic} ck-ic"></i><span class="ck-name2">${step.label}</span></div>`;
-  }).join("");
-
-  const customers = [...new Set((s.orders||[]).map(o=>o.customer).filter(Boolean))];
-  const custLabel = customers.length ? customers.join(" / ")+" — " : "";
-  const periodLabel = s.period ? (() => { const [y,mo]=s.period.split("-"); return `Tháng ${mo}/${y}`; })() : "";
-
-  card.innerHTML = `
-    <div class="sc-accent ${isDone?"ok":""}"></div>
-    <div class="card-head">
-      <div class="ch-id">
-        <div class="ch-title"><i class="ti ti-world ch-globe"></i><span>${custLabel}${fullPort(s.port)}</span></div>
-        <div class="ch-pills">
-          <span class="badge ${isAir?"badge-gray":"badge-blue"}">${s.container||"?"}</span>
-          <span class="badge badge-gray"><i class="ti ti-package"></i> ${ordersCount} đơn hàng</span>
-          <span class="badge ${status.cls}">${status.label}</span>
-        </div>
-        <div class="ch-meta">
-          ${s.invoiceNo?`<span><i class="ti ti-file-invoice"></i>INV: ${s.invoiceNo}</span>`:""}
-          ${s.booking?`<span><i class="ti ti-bookmark"></i>Booking: ${s.booking}</span>`:""}
-          ${s.tkhq?`<span><i class="ti ti-stamp"></i>Số TKHQ: ${s.tkhq}</span>`:""}
-          ${s.lcId?`<span><i class="ti ti-credit-card"></i>Đã gán LC</span>`:""}
-        </div>
-      </div>
-      <div class="ch-route">
-        <div class="ch-sec-label"><i class="ti ti-route"></i>Lộ trình vận chuyển</div>
-        <div class="ch-timeline">${timelineHTML}</div>
-      </div>
-      <div class="ch-vessel">
-        <div class="ch-sec-label2"><i class="ti ti-${isAir?"plane":"ship"}"></i><span>${s.vessel||"Chưa có tàu"}</span></div>
-        ${contHTML}
-      </div>
-      <div class="ch-status">
-        <div class="ch-status-top">
-          <button class="btn btn-sm" onclick="toggleCard('${s.id}')" style="padding:3px 9px">Chi tiết <i class="ti ti-chevron-down chevron" id="cv-${s.id}"></i></button>
-          ${!isGuest() ? `<button class="btn btn-sm btn-export" onclick="toggleDocMenu(event,'${s.id}')" style="padding:3px 9px"><i class="ti ti-file-export"></i> Chứng từ <i class="ti ti-chevron-down"></i></button>` : ""}
-        </div>
-        <div class="ch-prog">
-          <div class="ch-prog-head"><span>${done} / ${total} bước</span><span class="ch-pct">${pct}%</span></div>
-          <div class="ch-stepbar">${stepbarHTML}</div>
-        </div>
-        <div class="ch-period">
-          ${nextStep ? `<span class="ch-wait" title="Bước chưa xong: ${nextStep.label}">Chờ: ${nextStep.label}</span>` : `<span class="ch-wait"></span>`}
-          <span class="period-label" ${admin?`onclick="editPeriod('${s.id}')" style="cursor:pointer;font-size:12px;font-weight:500;color:var(--blue-text);border:0.5px dashed var(--blue-border);padding:3px 8px;border-radius:var(--radius-md)" title="Bấm để sửa tháng"`:`style="font-size:12px;font-weight:500;color:var(--blue-text)"`}>${periodLabel || (admin?"+ Gán tháng":"")}</span></div>
-      </div>
-    </div>
-    <div class="card-detail" id="detail-${s.id}">
-      <div style="display:flex;align-items:stretch">
-        <div style="flex:1;min-width:0;overflow-x:auto">
-          <div class="detail-inner">
-            ${buildReadonlyTable(s.orders||[])}
-            <div class="action-row" style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
-              ${canEditAnyCol() ? `<button class="btn btn-sm btn-primary" onclick="openEditOrders('${s.id}')"><i class="ti ti-table"></i> Chỉnh sửa (Excel)</button>` : ""}
-              ${canEditAnyCol() ? `<button class="btn btn-sm" onclick="openShipMark('${s.id}')"><i class="ti ti-tag"></i> Shipping Mark</button>` : ""}
-              ${admin ? `<button class="btn btn-sm" onclick="openAssignLC('${s.id}')"><i class="ti ti-credit-card"></i> Gán LC</button>` : ""}
-              ${admin ? `<button class="btn btn-sm" onclick="openEditShipment('${s.id}')"><i class="ti ti-edit"></i> Sửa lô hàng</button>` : ""}
-              ${admin ? `<button class="btn btn-sm btn-danger" onclick="deleteShipment('${s.id}')"><i class="ti ti-trash"></i> Xóa lô</button>` : ""}
-            </div>
-          </div>
-        </div>
-        <div style="width:178px;flex-shrink:0;border-left:0.5px solid var(--border);padding:10px;background:var(--bg-secondary)">
-          <div style="font-size:11px;font-weight:500;color:var(--text-muted);margin-bottom:7px">Tiến trình</div>
-          <div class="ck-list">${listHTML}</div>
-        </div>
-      </div>
-    </div>`;
-  return card;
+  container.innerHTML = html;
 }
+
+function renderListKpi(month) {
+  const box = document.getElementById("lh-kpi");
+  if (!box) return;
+  const inMonth = allShipments.filter(s => lhMonthOf(s) === month);
+  const T = inMonth.length;
+  const [y, mo] = month.split("-");
+  box.innerHTML = `<div class="kh"><b>Tiến độ tháng ${mo}/${y}</b><span>${T} lô${lhKpiStep ? ` · bấm lại ô đang chọn để bỏ lọc` : " · bấm một ô để xem lô chưa xong bước đó"}</span></div>
+    <div class="kg">${LH_KPI.map(k => {
+      const n = inMonth.filter(s => lhStepDone(s, k.id)).length;
+      const pc = T ? Math.round(n / T * 100) : 0;
+      const on = lhKpiStep === k.id;
+      return `<button type="button" class="k${n?"":" z"}${on?" on":""}" aria-pressed="${on}" onclick="lhKpi(${k.id})" title="${on ? "Bỏ lọc" : `Xem ${T - n} lô chưa xong bước này`}">
+        <div class="t">${k.label}</div><div class="v"><b>${n}</b><span>/${T}</span><em>${pc}%</em></div><div class="br"><i style="width:${pc}%"></i></div></button>`;
+    }).join("")}</div>`;
+}
+window.lhKpi = function(id) {
+  lhKpiStep = lhKpiStep === id ? null : id;
+  if (lhKpiStep) { const st = document.getElementById("filter-status"); if (st.value === "done") st.value = "open"; }
+  renderList();
+};
+window.lhToggleDone = function() { lhShowDone = !lhShowDone; renderList(); };
+
+function lhStepper(s, today) {
+  const ck8 = lhStepDone(s, 8);
+  const L = [
+    { k:"stuffingDate", l:"Đóng hàng" },
+    { k:"cyCut",        l:"Cắt máng" },
+    { k:"etd",          l:"ETD" },
+    { k:"eta",          l:"Đến nơi" },
+  ];
+  const ds = L.map(n => s[n.k] || null);
+  if (ds[3] && ds[2] && ds[3] < ds[2]) ds[3] = null;   // ngày đến trước ngày đi → coi như chưa có
+  const firstFuture = ds.findIndex(d => d && d >= today);
+  let lastPast = -1; ds.forEach((d,i) => { if (d && d < today) lastPast = i; });
+  const cw = 25;
+  let h = `<div class="lh-st">`;
+  const pts = ds.map((d,i) => d ? i : null).filter(i => i !== null);
+  for (let a = 0; a < pts.length - 1; a++) {
+    const i = pts[a], j = pts[a+1];
+    h += `<div class="ln${ds[j] < today ? " ok" : ""}" style="left:calc(${i*cw}% + 12px);width:calc(${(j-i)*cw}% - 12px)"></div>`;
+  }
+  if (lastPast >= 0 || firstFuture >= 0) {
+    let tp;
+    if (firstFuture < 0) tp = Math.min(lastPast*cw + cw*0.55, 96);
+    else if (lastPast < 0) tp = null;
+    else tp = (lastPast*cw + firstFuture*cw) / 2 + 1.5;
+    if (firstFuture >= 0 && ds[firstFuture] === today) tp = undefined;   // hôm nay đúng mốc → nhãn dưới mốc đã đủ
+    if (tp === undefined) {}
+    else if (tp !== null) h += `<div class="td" style="left:${tp}%"><b>Hôm nay</b></div>`;
+    else h += `<div class="td" style="left:-30px"><b>Hôm nay</b></div>`;
+  }
+  let nx = false;
+  L.forEach((n, i) => {
+    const d = ds[i];
+    if (!d) { h += `<div class="s na"><span class="dt"></span><div class="l">${n.l}</div><div class="d">—</div></div>`; return; }
+    let c = "fu", due = "";
+    if (d < today) c = "ok";
+    else if (!nx) {
+      nx = true;
+      const q = lhDays(d, today);
+      c = (n.k === "cyCut" && q <= LH_URGENT_DAYS && !ck8) ? "ur" : "nx";
+      due = q === 0 ? "Hôm nay" : `Còn ${q} ngày`;
+    }
+    const dow = lhDowOf(d);
+    const time = n.k === "cyCut" && s.cyCutTime ? ` <small>${lhEsc(s.cyCutTime)}</small>` : "";
+    h += `<div class="s ${c}${dow==="CN"?" sun":""}"><span class="dt"></span><div class="l">${n.l}</div><div class="d"><span><small>${dow}</small>${lhDM(d)}${time}</span>${due?`<span class="due">${due}</span>`:""}</div></div>`;
+  });
+  return h + `</div>`;
+}
+
+function lhInfo(s) {
+  const mode = lhMode(s);
+  const it = (ic, t, v) => `<span><i class="ti ti-${ic}"></i>${t} ${v ? `<b>${lhEsc(v)}</b>` : `<em class="q">chưa có</em>`}</span>`;
+  let h = it(mode === "AIR" ? "plane" : mode === "CPN" ? "truck-delivery" : "ship", mode === "AIR" ? "Chuyến bay" : mode === "CPN" ? "Chuyển phát" : "Tàu", s.vessel);
+  if (mode === "LCL") h += `<span><i class="ti ti-box"></i>Cont <b>LCL, đi ghép</b></span>`;
+  else if (mode === "KNQ") h += `<span><i class="ti ti-building-warehouse"></i><b>Kho ngoại quan</b></span>`;
+  else if (!mode) {
+    const conts = (s.containers && s.containers.length) ? s.containers
+                : (s.contNo || s.sealNo) ? [{ type:"", no:s.contNo, seal:s.sealNo }] : [];
+    conts.forEach(c => {
+      h += `<span><i class="ti ti-container"></i>${lhEsc(c.type || "Cont")} ${c.no ? `<b>${lhEsc(c.no)}</b> · Seal <b>${lhEsc(c.seal || "—")}</b>` : `<em class="q">chưa có số cont</em>`}</span>`;
+    });
+  }
+  if (s.lcId) h += `<span><i class="ti ti-credit-card"></i><b>Đã gán LC</b></span>`;
+  return `<div class="lh-inf">${h}</div>`;
+}
+
+function lhIds(s, today) {
+  const mode = lhMode(s);
+  const etdPast = s.etd && s.etd < today;
+  const it = (ic, t, v, miss) => `<span><i class="ti ti-${ic}"></i>${t} ${v ? `<b title="${lhEsc(v)}">${lhEsc(v)}</b>` : `<em class="${miss ? "" : "q"}">chưa có</em>`}</span>`;
+  let h = "";
+  if (mode !== "CPN") h += it("bookmark", mode === "AIR" ? "AWB" : "Booking", s.booking, false);
+  h += it("file-certificate", "TKHQ", s.tkhq, etdPast);
+  return `<div class="lh-ids">${h}</div>`;
+}
+
+function lhProg(s) {
+  const ck = s.checklist || {};
+  const next = CHECKLIST_STEPS.find(st => !lhStepDone(s, st.id));
+  const done = CHECKLIST_STEPS.filter(st => lhStepDone(s, st.id)).length;
+  const bars = CHECKLIST_STEPS.map(st => {
+    const v = ck[st.id];
+    const cls = v === "done" ? "ok" : v === "skip" ? "ok sk" : (next && st.id === next.id) ? "nx" : "";
+    return `<span class="${cls}" title="${st.short}. ${lhEsc(st.label)}${v==="skip"?" (bỏ qua)":""}"></span>`;
+  }).join("");
+  return `<div class="lh-pg"><div class="h"><strong>${done}/${CHECKLIST_STEPS.length}</strong><span>bước</span></div><div class="bars">${bars}</div>
+    <div class="nx">${next ? `Tiếp: <b title="${lhEsc(next.label)}">${lhEsc(next.label)}</b>` : `<b class="ok"><i class="ti ti-circle-check"></i> Hoàn tất</b>`}</div></div>`;
+}
+
+function buildCard(s, admin, today, isOpen) {
+  today = today || tbLocalISO(new Date());
+  const customers = [...new Set((s.orders||[]).map(o=>o.customer).filter(Boolean))];
+  const unl = lhUnlinked(s);
+  const chip = (s.container || "").trim();
+  const sub = `<span>${lhEsc(fullPort(s.port))}</span><span>${s.invoiceNo ? lhEsc(s.invoiceNo) : `<em class="q0">chưa có INV</em>`}</span>`;
+  const ordersCount = (s.orders||[]).length;
+  const next = CHECKLIST_STEPS.find(st => !lhStepDone(s, st.id));
+
+  const ckHTML = CHECKLIST_STEPS.map(st => {
+    const v = (s.checklist||{})[st.id] || "pending";
+    const cls = v === "done" ? "ok" : v === "skip" ? "ok sk" : (next && st.id === next.id) ? "nx" : "";
+    const ic = v === "done" ? "circle-check-filled" : v === "skip" ? "circle-minus" : (next && st.id === next.id) ? "circle-dot" : "circle";
+    const tag = admin ? "button" : "div";
+    return `<${tag} ${admin?`type="button" onclick="event.stopPropagation();ckToggle('${s.id}',${st.id},'${v}',${st.skippable})" title="Bấm để đổi trạng thái"`:""} class="${cls}"><i class="ti ti-${ic}"></i>${st.short}. ${lhEsc(st.label)}${v==="skip"?` <small>(bỏ qua)</small>`:""}</${tag}>`;
+  }).join("");
+
+  const alertHTML = unl.length ? `<div class="lh-al" role="alert"><i class="ti ti-link-off" aria-hidden="true"></i><div>
+      <b>Lô hàng này chưa có liên kết khách hàng</b>
+      <p>Tên khách trong đơn hàng là ${unl.map(n=>`<q>${lhEsc(n)}</q>`).join(", ")}, không khớp khách nào ở trang Khách hàng. Vì vậy SI, Packing list, Debit Note và email booking sẽ không tự lấy được Messrs, Consignee và email mẫu.</p>
+      ${admin ? `<div class="aa"><button type="button" class="btn btn-sm btn-primary" onclick="lhLinkCustomer('${s.id}')"><i class="ti ti-link"></i> Chọn khách đúng</button>
+        <a class="btn btn-sm" href="customers.html#new=${encodeURIComponent(unl[0])}"><i class="ti ti-user-plus"></i> Thêm khách mới tên này</a>
+        ${(() => { const g = lhSuggest(unl[0]); return g ? `<span>Gợi ý: <b>${lhEsc(g)}</b></span>` : ""; })()}</div>` : `<div class="aa"><span>Báo admin để sửa liên kết.</span></div>`}
+    </div></div>` : "";
+
+  const docBtn = !isGuest() ? `<button type="button" class="btn btn-sm btn-primary" onclick="event.stopPropagation();toggleDocMenu(event,'${s.id}')"><i class="ti ti-file-export"></i> Chứng từ <i class="ti ti-chevron-down"></i></button>` : "";
+  const moreBtn = admin ? `<div class="lh-dd"><button type="button" class="btn btn-sm lh-ic" aria-label="Thêm thao tác" aria-haspopup="menu" onclick="lhMore(event,this)"><i class="ti ti-dots"></i></button>
+      <div class="lh-mn" role="menu"><button type="button" role="menuitem" onclick="lhCloseMore();editPeriod('${s.id}')"><i class="ti ti-calendar-month"></i> Đổi tháng của lô${s.period?` (${s.period.slice(5)}/${s.period.slice(0,4)})`:""}</button>
+      <button type="button" role="menuitem" class="del" onclick="lhCloseMore();deleteShipment('${s.id}')"><i class="ti ti-trash"></i> Xóa lô hàng</button></div></div>` : "";
+
+  return `<div class="lh-lot${isOpen?" open":""}" id="card-${s.id}">
+    <div class="lh-rw" tabindex="0" role="button" aria-expanded="${isOpen}" aria-controls="detail-${s.id}" onclick="toggleCard('${s.id}')" onkeydown="lhRowKey(event,'${s.id}')">
+      <div class="who">
+        <div class="c"><span class="nm" title="${lhEsc(customers.join(" / "))}">${lhEsc(customers.join(" / ") || "—")}</span>${chip?`<span class="chip" title="${lhEsc(chip)}">${lhEsc(chip)}</span>`:""}</div>
+        ${unl.length ? `<div class="nl" title="Lô hàng này chưa có liên kết khách hàng"><i class="ti ti-link-off" aria-hidden="true"></i>Chưa liên kết khách hàng</div>` : ""}
+        <div class="p">${sub}</div>
+        ${lhIds(s, today)}
+      </div>
+      <div class="mid">${lhStepper(s, today)}${lhInfo(s)}</div>
+      ${lhProg(s)}
+      <i class="ti ti-chevron-down cv chevron${isOpen?" open":""}" id="cv-${s.id}" aria-hidden="true"></i>
+    </div>
+    <div class="card-detail lh-dt${isOpen?" open":""}" id="detail-${s.id}">
+      ${alertHTML}
+      <div class="dtc">
+        <div class="acts">
+          <span class="t">${ordersCount} đơn hàng</span>
+          ${canEditAnyCol() ? `<button type="button" class="btn btn-sm" onclick="openEditOrders('${s.id}')"><i class="ti ti-table"></i> Chỉnh sửa (Excel)</button>` : ""}
+          <span class="sp"></span>
+          ${canEditAnyCol() ? `<button type="button" class="btn btn-sm" onclick="openShipMark('${s.id}')"><i class="ti ti-tag"></i> Shipping mark</button>` : ""}
+          ${admin ? `<button type="button" class="btn btn-sm" onclick="openAssignLC('${s.id}')"><i class="ti ti-credit-card"></i> Gán LC</button>` : ""}
+          ${admin ? `<button type="button" class="btn btn-sm" onclick="openEditShipment('${s.id}')"><i class="ti ti-edit"></i> Sửa lô</button>` : ""}
+          ${docBtn}${moreBtn}
+        </div>
+        <div class="dgrid">
+          <div class="tbl">${buildReadonlyTable(s.orders||[])}</div>
+          <div class="lh-ck"><h4>Checklist ${CHECKLIST_STEPS.length} bước${admin?` <small>· bấm để đổi</small>`:""}</h4>${ckHTML}</div>
+        </div>
+      </div>
+      <div class="fold"><button type="button" onclick="toggleCard('${s.id}')"><i class="ti ti-chevron-up"></i> Thu gọn</button></div>
+    </div>
+  </div>`;
+}
+
+// Gợi ý tên khách gần đúng (bỏ dấu chấm, khoảng trắng)
+function lhSuggest(name) {
+  const k = normName(name).replace(/[^A-Z0-9]/g, "");
+  if (!k) return "";
+  const hit = allCustomers.find(c => normName(c.name).replace(/[^A-Z0-9]/g, "") === k)
+           || allCustomers.find(c => { const x = normName(c.name).replace(/[^A-Z0-9]/g, ""); return x && (x.includes(k) || k.includes(x)); });
+  return hit ? hit.name : "";
+}
+// Admin: đổi tên khách trong đơn hàng của lô cho khớp khách đã có
+window.lhLinkCustomer = async function(shipId) {
+  if (!isAdmin()) return;
+  const s = allShipments.find(x => x.id === shipId);
+  if (!s) return;
+  const unl = lhUnlinked(s);
+  if (!unl.length) return;
+  const from = unl[0];
+  const sug = lhSuggest(from);
+  const names = allCustomers.map(c => c.name).filter(Boolean).sort();
+  const opts = names.map(n => `<option value="${lhEsc(n)}" ${n===sug?"selected":""}>${lhEsc(n)}</option>`).join("");
+  const v = await uiDialog({
+    title: "Chọn khách đúng cho lô này", icon: "link", tone: "blue",
+    html: `<div style="font-size:13px;margin-bottom:8px">Đổi tên khách <b>${lhEsc(from)}</b> trong các đơn hàng của lô này thành:</div>
+      <select class="form-select" id="lh-link-sel" style="width:100%">${opts}</select>
+      <div style="font-size:12px;color:var(--text-muted);margin-top:8px">Chỉ đổi lô này. Các lô khác cùng tên vẫn giữ nguyên.</div>`,
+    buttons: [{ label: "Hủy", value: null }, { label: "Đổi tên khách", value: "ok", cls: "btn-primary" }], focus: 1,
+  });
+  if (v !== "ok") return;
+  const to = document.getElementById("lh-link-sel")?.value;
+  if (!to) return;
+  const orders = (s.orders||[]).map(o => normName(o.customer) === normName(from) ? { ...o, customer: to } : o);
+  await saveGuard(updateDoc(doc(db, "shipments", shipId), { orders }), `Đã liên kết với khách ${to}`);
+};
+
+window.lhRowKey = function(e, id) {
+  if (e.target !== e.currentTarget) return;
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleCard(id); }
+};
+window.lhMore = function(e, btn) {
+  e.stopPropagation();
+  const dd = btn.closest(".lh-dd");
+  const on = !dd.classList.contains("on");
+  lhCloseMore();
+  dd.classList.toggle("on", on);
+  if (on) dd.querySelector(".lh-mn button")?.focus();
+};
+window.lhCloseMore = function() { document.querySelectorAll(".lh-dd.on").forEach(d => d.classList.remove("on")); };
+document.addEventListener("click", e => { if (!e.target.closest(".lh-dd")) lhCloseMore(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && document.querySelector(".lh-dd.on")) {
+    const b = document.querySelector(".lh-dd.on .lh-ic"); lhCloseMore(); b?.focus(); e.stopPropagation();
+  }
+}, true);
 
 function buildReadonlyTable(orders) {
   if (!orders.length) return `<p style="font-size:12px;color:var(--text-muted);padding:8px 0">Chưa có đơn hàng.</p>`;
@@ -662,10 +911,17 @@ window.editPeriod = async function(shipId) {
 
 window.toggleCard = function(id) {
   const detail = document.getElementById("detail-"+id);
-  const cv = document.getElementById("cv-"+id);
-  const open = detail.classList.contains("open");
-  detail.classList.toggle("open", !open);
-  cv.classList.toggle("open", !open);
+  if (!detail) return;
+  const open = !detail.classList.contains("open");
+  detail.classList.toggle("open", open);
+  document.getElementById("cv-"+id)?.classList.toggle("open", open);
+  const card = document.getElementById("card-"+id);
+  card?.classList.toggle("open", open);
+  card?.querySelector(".lh-rw")?.setAttribute("aria-expanded", String(open));
+  if (!open) {   // thu gọn từ nút cuối chi tiết → đưa dòng lô về tầm nhìn
+    const r = card?.getBoundingClientRect();
+    if (r && r.top < 60) card.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
 };
 
 window.ckToggle = async function(shipId, stepId, state, skippable) {
@@ -1351,7 +1607,26 @@ document.getElementById("btn-open-mail").addEventListener("click", () => {
 });
 
 document.getElementById("filter-status").addEventListener("change", renderList);
-document.getElementById("filter-month").addEventListener("change", () => { renderList(); syncTopbarWidgets(); });
+// 4.0: nút Chưa xong / Hoàn tất / Tất cả và mũi tên tháng
+document.getElementById("lh-seg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-v]");
+  if (!b) return;
+  document.getElementById("filter-status").value = b.dataset.v;
+  renderList();
+});
+function lhShiftMonth(delta) {
+  const sel = document.getElementById("filter-month");
+  const now = new Date();
+  const base = sel.value || `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`;
+  const m = shiftMonth(base, delta);
+  if (![...sel.options].some(o => o.value === m)) sel.add(new Option(`Tháng ${m.slice(5)}/${m.slice(0,4)}`, m));
+  sel.value = m;
+  lhKpiStep = null;
+  renderList(); syncTopbarWidgets();
+}
+document.getElementById("lh-prev").addEventListener("click", () => lhShiftMonth(-1));
+document.getElementById("lh-next").addEventListener("click", () => lhShiftMonth(1));
+document.getElementById("filter-month").addEventListener("change", () => { lhKpiStep = null; renderList(); syncTopbarWidgets(); });
 document.getElementById("filter-customer").addEventListener("change", renderList);
 document.getElementById("filter-invoice").addEventListener("input", renderList);
 
@@ -2205,37 +2480,17 @@ function renderCutoffWarnings() {
   });
   if (!items.length) { box.innerHTML = ""; return; }
   items.sort((a,b) => a.dt - b.dt);
-
-  const rows = items.map(({s, dt, diffH}) => {
-    const cust = (s.orders||[])[0]?.customer || "—";
-    const port = s.port || "";
-    const overdue = diffH < 0;
-    const hrs = Math.round(Math.abs(diffH));
-    const pill = overdue
-      ? `color:var(--red-text);background:var(--red-bg)`
-      : `color:var(--amber-text);background:var(--bg-card);border:0.5px solid var(--amber-border)`;
-    const icon = overdue ? "ti-clock-exclamation" : "ti-clock";
-    const iconColor = overdue ? "var(--red-text)" : "var(--amber-text)";
+  // 4.0: gọn thành 1 dải; bấm 1 lô để mở lô đó
+  const chips = items.map(({s, dt, diffH}) => {
+    const cust = [...new Set((s.orders||[]).map(o=>o.customer).filter(Boolean))].join(" / ") || "—";
+    const overdue = diffH < 0, hrs = Math.round(Math.abs(diffH));
     const dd = String(dt.getDate()).padStart(2,"0") + "/" + String(dt.getMonth()+1).padStart(2,"0");
-    const tt = s.cyCutTime ? " " + s.cyCutTime : "";
-    return `<div onclick="gotoShipment('${s.id}')" style="display:flex;align-items:center;gap:12px;background:var(--bg-card);border:0.5px solid var(--border);border-radius:var(--radius-md);padding:10px 12px;cursor:pointer">
-      <i class="ti ${icon}" style="font-size:18px;color:${iconColor}"></i>
-      <div style="min-width:0">
-        <div style="font-size:14px;font-weight:500;color:var(--text)">${cust} — ${port}</div>
-        <div style="font-size:12px;color:var(--text-muted)">Cắt máng ${dd}${tt} · INV ${s.invoiceNo||"—"}</div>
-      </div>
-      <span style="margin-left:auto;flex-shrink:0;font-size:12px;font-weight:500;padding:3px 10px;border-radius:20px;${pill}">${overdue?`Quá hạn ${hrs} giờ`:`Còn ${hrs} giờ`}</span>
-    </div>`;
+    return `<button type="button" class="cw-i${overdue?" over":""}" onclick="gotoShipment('${s.id}')" title="INV ${lhEsc(s.invoiceNo||"—")} · Cắt máng ${dd}${s.cyCutTime?" "+lhEsc(s.cyCutTime):""}">
+      <b>${lhEsc(cust)}</b><span>${lhEsc(fullPort(s.port))} · cắt ${dd}${s.cyCutTime?" "+lhEsc(s.cyCutTime):""}</span><em>${overdue?`Quá ${hrs} giờ`:`Còn ${hrs} giờ`}</em></button>`;
   }).join("");
-
-  box.innerHTML = `<div style="background:var(--amber-bg);border:0.5px solid var(--amber-border);border-radius:var(--radius-lg);padding:14px 16px;margin-bottom:16px">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
-      <i class="ti ti-alert-triangle" style="font-size:20px;color:var(--amber-text)"></i>
-      <span style="font-size:15px;font-weight:500;color:var(--amber-text)">Sắp cắt máng — chưa làm tờ khai</span>
-      <span style="margin-left:auto;font-size:12px;font-weight:500;color:var(--amber-text);background:var(--bg-card);border:0.5px solid var(--amber-border);padding:2px 10px;border-radius:20px">${items.length} lô</span>
-    </div>
-    <div style="display:flex;flex-direction:column;gap:8px">${rows}</div>
-  </div>`;
+  box.innerHTML = `<div class="cw" role="region" aria-label="Sắp cắt máng, chưa làm tờ khai">
+    <div class="cw-h"><i class="ti ti-alarm"></i><b>Sắp cắt máng, chưa tờ khai</b><span>${items.length} lô</span></div>
+    <div class="cw-l">${chips}</div></div>`;
 }
 
 window.gotoShipment = function(id) {
@@ -2252,96 +2507,133 @@ document.getElementById("btn-home").addEventListener("click", showCalendar);
 window.__onWheelDayClick = function(iso) {
   const month = String(iso).slice(0, 7);
   if (month && month !== calMonth) calMonth = month;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) calSel = String(iso);
   showCalendar();
   document.getElementById("calendar-view").scrollIntoView({ behavior: "smooth", block: "start" });
 };
 document.getElementById("btn-nav-list").addEventListener("click", () => showListView(calMonth));
 document.getElementById("btn-back-calendar").addEventListener("click", showCalendar);
 
+// 4.0: lịch tuần bắt đầu T2, ô cao cố định (tối đa 3 nhãn + "+N lô nữa"), bảng lô của ngày đang chọn bên phải
+let calSel = null;   // "YYYY-MM-DD" ngày đang chọn
+const CAL_LB = { pk:"Đóng hàng", cut:"Cắt máng", etd:"Tàu chạy" };
+const CAL_IC = { pk:"package", cut:"alarm", etd:"ship" };
+const CAL_ORD = { cut:0, etd:1, pk:2 };
+const CAL_WD = ["Chủ nhật","Thứ 2","Thứ 3","Thứ 4","Thứ 5","Thứ 6","Thứ 7"];
+function calEvents() {
+  const ev = {};
+  const put = (k, t, s) => { if (k) (ev[k] = ev[k] || []).push({ t, s }); };
+  allShipments.forEach(s => {
+    if (s.stuffingDate && s.stuffingDate !== s.etd) put(s.stuffingDate, "pk", s);
+    if (s.cyCut) put(s.cyCut, "cut", s);
+    put(s.etd, "etd", s);
+  });
+  Object.values(ev).forEach(L => L.sort((a,b) => (lhIsDone(a.s) - lhIsDone(b.s)) || (CAL_ORD[a.t] - CAL_ORD[b.t])));
+  return ev;
+}
 function renderCalendar() {
   const [y, m] = calMonth.split("-").map(Number);
   const box = document.getElementById("calendar-box");
-  const todayStr = new Date().toISOString().slice(0,10);
+  const todayStr = tbLocalISO(new Date());
+  if (!calSel || calSel.slice(0,7) !== calMonth) calSel = todayStr.slice(0,7) === calMonth ? todayStr : `${calMonth}-01`;
+  const ev = calEvents();
+  const custOf = s => [...new Set((s.orders||[]).map(o=>o.customer).filter(Boolean))].join(" / ") || "—";
 
-  // Gom sự kiện theo ngày: đóng hàng (stuffingDate) + tàu chạy (etd)
-  const events = {}; // "YYYY-MM-DD" -> [{type, ship}]
-  allShipments.forEach(s => {
-    if (s.stuffingDate) { (events[s.stuffingDate]=events[s.stuffingDate]||[]).push({type:"pack", s}); }
-    if (s.etd)          { (events[s.etd]=events[s.etd]||[]).push({type:"ship", s}); }
-  });
-
-  const firstDay = new Date(y, m-1, 1);
-  const startDow = firstDay.getDay(); // 0=CN
-  const daysInMonth = new Date(y, m, 0).getDate();
-  const prevDays = new Date(y, m-1, 0).getDate();
-
-  const dows = ["CN","T2","T3","T4","T5","T6","T7"];
-  let cells = "";
-
-  // Hàm tạo nhãn sự kiện cho 1 ngày
-  function tagsFor(dateStr) {
-    const evs = events[dateStr] || [];
-    return evs.map(e => {
-      const custs = [...new Set((e.s.orders||[]).map(o=>o.customer).filter(Boolean))].join(", ") || "—";
-      const inv = e.s.invoiceNo || e.s.booking || "";
-      const icon = e.type==="pack" ? "package" : "ship";
-      return `<div class="cal-tag ${e.type}" onclick="openShipmentPopup('${e.s.id}','${e.s.period||''}')">
-        <i class="ti ti-${icon}"></i> ${custs}${inv?`<br><span style="opacity:0.85">${inv}</span>`:""}
-      </div>`;
+  const first = new Date(y, m-1, 1);
+  const lead = (first.getDay() + 6) % 7;
+  const days = new Date(y, m, 0).getDate();
+  const weeks = Math.ceil((lead + days) / 7);
+  const start = new Date(y, m-1, 1 - lead);
+  let cells = ["T2","T3","T4","T5","T6","T7","CN"].map(d => `<div class="dw${d==="CN"?" sun":""}">${d}</div>`).join("");
+  for (let i = 0; i < weeks * 7; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const k = tbLocalISO(d), sun = d.getDay() === 0, oth = d.getMonth() !== m-1;
+    const L = ev[k] || [], mx = sun ? 2 : 3;
+    const vis = L.length > mx + 1 ? L.slice(0, mx) : L;
+    let e = vis.map(o => {
+      const done = lhIsDone(o.s);
+      const tip = `${CAL_LB[o.t]}: ${custOf(o.s)} · ${o.s.container||""} · ${o.s.invoiceNo||o.s.booking||"chưa có INV"}`;
+      return `<span class="e ${done ? "ok" : o.t}" title="${lhEsc(tip)}"><i class="ti ti-${done ? "circle-check" : CAL_IC[o.t]}" aria-hidden="true"></i><span>${lhEsc(custOf(o.s))}</span></span>`;
     }).join("");
+    if (L.length > vis.length) e += `<span class="more">+${L.length - vis.length} lô nữa</span>`;
+    cells += `<button type="button" class="c${sun?" sun":""}${oth?" oth":""}${k===todayStr?" td":""}${k===calSel?" sel":""}" data-k="${k}" tabindex="${k===calSel?0:-1}" aria-pressed="${k===calSel}" aria-label="Ngày ${lhDM(k)}, ${L.length || "không có"} việc"><span class="n"><b>${d.getDate()}</b>${L.length?`<small>${L.length}</small>`:""}</span>${e}</button>`;
   }
-
-  // Ô tháng trước (vẫn hiện sự kiện nếu có)
-  for (let i=0; i<startDow; i++) {
-    const d = prevDays - startDow + i + 1;
-    const pm = m-1<1 ? 12 : m-1, py = m-1<1 ? y-1 : y;
-    const dateStr = `${py}-${String(pm).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
-    cells += `<div class="cal-cell other"><div class="cal-daynum other">${d}</div>${tagsFor(dateStr)}</div>`;
-  }
-  // Ô trong tháng
-  for (let d=1; d<=daysInMonth; d++) {
-    const dateStr = `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
-    const dow = new Date(y, m-1, d).getDay();
-    const isToday = dateStr === todayStr;
-    const numHTML = isToday ? `<div class="cal-today-num">${d}</div>`
-                  : `<div class="cal-daynum ${dow===0?'sun':''}">${d}</div>`;
-    cells += `<div class="cal-cell ${isToday?'today':''}">${numHTML}${tagsFor(dateStr)}</div>`;
-  }
-  // Ô tháng sau (vẫn hiện sự kiện nếu có)
-  const totalCells = startDow + daysInMonth;
-  const trailing = (7 - (totalCells % 7)) % 7;
-  for (let i=1; i<=trailing; i++) {
-    const nm = m+1>12 ? 1 : m+1, ny = m+1>12 ? y+1 : y;
-    const dateStr = `${ny}-${String(nm).padStart(2,"0")}-${String(i).padStart(2,"0")}`;
-    cells += `<div class="cal-cell other"><div class="cal-daynum other">${i}</div>${tagsFor(dateStr)}</div>`;
-  }
-
+  const canAdd = isLoggedIn() && perms().addDelete;
   box.innerHTML = `
-    <div class="cal-wrap">
-      <div class="cal-header">
-        <button id="cal-prev"><i class="ti ti-chevron-left"></i></button>
-        <div style="text-align:center">
-          <div style="font-size:22px;font-weight:500;letter-spacing:1px">THÁNG ${m}</div>
-          <div style="font-size:13px;opacity:0.85">${y}</div>
-        </div>
-        <button id="cal-next"><i class="ti ti-chevron-right"></i></button>
-      </div>
-      <div class="cal-legend">
-        <span><i class="ti ti-package" style="color:#BA7517"></i> Đóng hàng</span>
-        <span><i class="ti ti-ship" style="color:var(--blue-text)"></i> Tàu chạy (ETD)</span>
-        <button class="btn btn-sm" id="cal-today" style="margin-left:auto;padding:3px 10px">Hôm nay</button>
-      </div>
-      <div class="cal-grid">
-        ${dows.map((dw,i)=>`<div class="cal-dow ${i===0?'sun':''}">${dw}</div>`).join("")}
-        ${cells}
-      </div>
+    <div class="lh-tb">
+      <h1>Lịch xuất hàng</h1>
+      <div class="lh-box lh-mon"><button type="button" id="cal-prev" aria-label="Tháng trước"><i class="ti ti-chevron-left"></i></button><span class="cal-ml">Tháng ${String(m).padStart(2,"0")}/${y}</span><button type="button" id="cal-next" aria-label="Tháng sau"><i class="ti ti-chevron-right"></i></button></div>
+      <button type="button" class="btn" id="cal-today">Hôm nay</button>
+      <div class="cal-lg"><span><i class="ti ti-package" style="color:var(--muted)"></i>Đóng hàng</span><span><i class="ti ti-alarm" style="color:var(--warn)"></i>Cắt máng</span><span><i class="ti ti-ship" style="color:var(--pri)"></i>Tàu chạy</span><span><i class="ti ti-circle-check" style="color:var(--done)"></i>Đã hoàn tất</span></div>
+      ${canAdd ? `<button type="button" class="btn btn-primary" id="cal-add"><i class="ti ti-plus"></i> Thêm lô hàng</button>` : ""}
+    </div>
+    <div class="cal-lay">
+      <div class="cal4"><div class="g" id="cal-g" role="grid" aria-label="Lịch tháng ${m}/${y}">${cells}</div></div>
+      <aside class="cal-day" aria-live="polite" id="cal-day"></aside>
     </div>`;
+  renderCalDay(ev);
 
-  document.getElementById("cal-prev").addEventListener("click", () => { calMonth = shiftMonth(calMonth,-1); renderCalendar(); });
-  document.getElementById("cal-next").addEventListener("click", () => { calMonth = shiftMonth(calMonth,1); renderCalendar(); });
+  document.getElementById("cal-prev").addEventListener("click", () => { calMonth = shiftMonth(calMonth,-1); calSel = null; renderCalendar(); });
+  document.getElementById("cal-next").addEventListener("click", () => { calMonth = shiftMonth(calMonth,1); calSel = null; renderCalendar(); });
   document.getElementById("cal-today").addEventListener("click", () => {
-    calMonth = new Date().getFullYear()+"-"+String(new Date().getMonth()+1).padStart(2,"0"); renderCalendar();
+    calSel = tbLocalISO(new Date()); calMonth = calSel.slice(0,7); renderCalendar();
   });
+  document.getElementById("cal-add")?.addEventListener("click", () => document.getElementById("btn-add-shipment")?.click());
+  const g = document.getElementById("cal-g");
+  g.addEventListener("click", e => {
+    const c = e.target.closest("[data-k]"); if (!c) return;
+    calSel = c.dataset.k;
+    if (calSel.slice(0,7) !== calMonth) { calMonth = calSel.slice(0,7); renderCalendar(); return; }
+    g.querySelectorAll(".c").forEach(x => { const on = x.dataset.k === calSel; x.classList.toggle("sel", on); x.setAttribute("aria-pressed", String(on)); x.tabIndex = on ? 0 : -1; });
+    renderCalDay(ev);
+  });
+  g.addEventListener("keydown", e => {
+    const M = { ArrowLeft:-1, ArrowRight:1, ArrowUp:-7, ArrowDown:7 }[e.key];
+    if (!M) return;
+    e.preventDefault();
+    const d = new Date(calSel + "T00:00:00"); d.setDate(d.getDate() + M);
+    calSel = tbLocalISO(d);
+    if (calSel.slice(0,7) !== calMonth) calMonth = calSel.slice(0,7);
+    renderCalendar();
+    document.querySelector(`#cal-g [data-k="${calSel}"]`)?.focus();
+  });
+}
+function renderCalDay(ev) {
+  const box = document.getElementById("cal-day");
+  if (!box) return;
+  const today = tbLocalISO(new Date());
+  const d = new Date(calSel + "T00:00:00");
+  const L = (ev || calEvents())[calSel] || [];
+  const cnt = {}; L.forEach(o => cnt[o.t] = (cnt[o.t]||0) + 1);
+  const sty = { cut:"background:var(--warnbg);color:var(--warn)", etd:"background:var(--soft);color:var(--pri)", pk:"background:var(--band);color:var(--ink)" };
+  let h = `<div class="dh"><h2>${CAL_WD[d.getDay()]}, ${lhDM(calSel)}${calSel===today?" · Hôm nay":""}</h2><div class="sum">${
+    L.length ? ["cut","etd","pk"].filter(t=>cnt[t]).map(t => `<span style="${sty[t]}"><i class="ti ti-${CAL_IC[t]}"></i>${cnt[t]} ${CAL_LB[t].toLowerCase()}</span>`).join("")
+             : `<span style="color:var(--muted);padding:0">Không có việc</span>`}</div></div>`;
+  if (!isLoggedIn()) { box.innerHTML = h + `<div class="dl"><div class="emp">Đăng nhập để xem lịch xuất hàng.</div></div>`; return; }
+  if (!L.length) { box.innerHTML = h + `<div class="dl"><div class="emp">Ngày này không có lô nào đóng hàng, cắt máng hay tàu chạy.</div></div>`; return; }
+  h += `<div class="dl">`;
+  ["cut","etd","pk"].forEach(t => {
+    const G = L.filter(o => o.t === t);
+    if (!G.length) return;
+    h += `<div class="sg"><i class="ti ti-${CAL_IC[t]}"></i>${CAL_LB[t]} (${G.length})</div>`;
+    G.forEach((o, i) => {
+      const s = o.s, mode = lhMode(s);
+      const { done, total, pct } = getProgress(s.checklist);
+      const custs = [...new Set((s.orders||[]).map(x=>x.customer).filter(Boolean))].join(" / ") || "—";
+      const ck8 = lhStepDone(s, 8);
+      h += `<div class="cd" style="animation-delay:${i*40}ms">
+        <div class="a"><span class="nm" title="${lhEsc(custs)}">${lhEsc(custs)}</span>${s.container?`<span class="chip">${lhEsc(s.container)}</span>`:""}<span class="pct">${done}/${total}</span></div>
+        <div class="b">${lhEsc(fullPort(s.port))} · ${lhEsc(s.invoiceNo || "chưa có INV")}</div>
+        <div class="bar"><i style="width:${pct}%"></i></div>
+        <div class="kv"><span>${mode==="AIR"?"Chuyến bay":mode==="CPN"?"Chuyển phát":"Tàu"}</span>${s.vessel?`<b>${lhEsc(s.vessel)}</b>`:`<em>chưa có</em>`}
+          ${s.cyCut?`<span>Cắt máng</span><b>${lhDM(s.cyCut)}${s.cyCutTime?` · ${lhEsc(s.cyCutTime)}`:""}</b>`:""}
+          ${s.etd?`<span>Tàu chạy</span><b>${lhDM(s.etd)}</b>`:""}
+          <span>Số TKHQ</span>${s.tkhq?`<b>${lhEsc(s.tkhq)}</b>`:`<em${ck8?' class="q"':""}>chưa có${t==="cut"&&!ck8?" (cần làm trước giờ cắt)":""}</em>`}</div>
+        <div class="ac"><button type="button" class="p" onclick="openShipmentPopup('${s.id}','${s.period||""}')"><i class="ti ti-external-link"></i> Mở lô</button>${!isGuest()?`<button type="button" onclick="toggleDocMenu(event,'${s.id}')"><i class="ti ti-file-export"></i> Chứng từ</button>`:""}</div>
+      </div>`;
+    });
+  });
+  box.innerHTML = h + `</div>`;
 }
 
 function shiftMonth(ym, delta) {
@@ -2359,21 +2651,24 @@ window.openShipmentPopup = function(shipId, month) {
     if (card) {
       const detail = document.getElementById("detail-"+shipId);
       const cv = document.getElementById("cv-"+shipId);
-      if (detail && !detail.classList.contains("open")) { detail.classList.add("open"); cv?.classList.add("open"); }
+      if (detail && !detail.classList.contains("open")) toggleCard(shipId);
       card.scrollIntoView({behavior:"smooth", block:"center"});
       card.style.transition = "box-shadow .3s";
-      card.style.boxShadow = "0 0 0 3px var(--blue-text)";
+      card.style.boxShadow = "0 0 0 3px var(--pri)";
       setTimeout(()=>{ card.style.boxShadow = ""; }, 1600);
     } else {
-      // Lô không nằm trong tháng đang lọc → bỏ lọc tháng rồi thử lại
+      // Lô không nằm trong tháng / tình trạng đang lọc → bỏ lọc rồi thử lại
       document.getElementById("filter-month").value = "";
+      document.getElementById("filter-status").value = "";
+      lhKpiStep = null;
       renderList();
       setTimeout(() => {
         const card2 = document.getElementById("card-"+shipId);
         if (card2) {
+          if (!document.getElementById("detail-"+shipId)?.classList.contains("open")) toggleCard(shipId);
           card2.scrollIntoView({behavior:"smooth", block:"center"});
           card2.style.transition = "box-shadow .3s";
-          card2.style.boxShadow = "0 0 0 3px var(--blue-text)";
+          card2.style.boxShadow = "0 0 0 3px var(--pri)";
           setTimeout(()=>{ card2.style.boxShadow = ""; }, 1600);
         }
       }, 100);
@@ -2460,21 +2755,24 @@ function syncTopbarWidgets() {
       });
     }
   });
-  const _rank = { today: 0, tomorrow: 1, late: 2 };
+  // 4.0: lô chưa xong mà tên khách trong đơn không khớp trang Khách hàng
+  allShipments.forEach(s => {
+    if (lhIsDone(s)) return;
+    const unl = lhUnlinked(s);
+    if (!unl.length) return;
+    warns.push({
+      id: s.id,
+      title: `${tbCustLabel(s)} — ${fullPort(s.port)}`,
+      sub: `INV ${s.invoiceNo||"—"} · Tên khách "${unl.join(", ")}" không khớp trang Khách hàng`,
+      when: "nolink",
+    });
+  });
+  const _rank = { today: 0, tomorrow: 1, nolink: 2, late: 3 };
   warns.sort((a,b) => _rank[a.when] - _rank[b.when]);
   updateFabWarnings(warns, (shipId) => {
     const s = allShipments.find(x => x.id === shipId);
     if (!s) return;
-    const m = s.period || (s.stuffingDate||"").slice(0,7) || calMonth;
-    showListView(m);
-    setTimeout(() => {
-      const card = document.getElementById("card-" + shipId);
-      if (card) {
-        card.scrollIntoView({ behavior: "smooth", block: "center" });
-        card.style.outline = "2px solid var(--alert)";
-        setTimeout(() => { card.style.outline = ""; }, 2500);
-      }
-    }, 350);
+    window.openShipmentPopup(shipId, s.period || (s.stuffingDate||"").slice(0,7) || calMonth);
   });
 }
 
@@ -2489,9 +2787,19 @@ function startData() {
     syncTopbarWidgets();
     if (document.getElementById("calendar-view").style.display !== "none") renderCalendar();
   }, err => { console.warn("Firestore:", err.message); });
+  // 4.0: đọc danh sách khách để báo lô "chưa liên kết khách hàng" (chỉ đọc)
+  if (!_unsubCustomers) {
+    _unsubCustomers = onSnapshot(collection(db,"customers"), snap => {
+      allCustomers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderList();
+      syncTopbarWidgets();
+    }, err => { console.warn("Firestore customers:", err.message); });
+  }
 }
 function stopData() {
   if (_unsubShipments) { _unsubShipments(); _unsubShipments = null; }
+  if (_unsubCustomers) { _unsubCustomers(); _unsubCustomers = null; }
+  allCustomers = [];
   allShipments = [];
 }
 

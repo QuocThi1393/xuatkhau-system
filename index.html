@@ -96,45 +96,36 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
   <!-- VIEW LỊCH (trang chủ) -->
   <div id="calendar-view">
     <div id="cutoff-warning"></div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-      <span style="font-size:15px;font-weight:500"><i class="ti ti-calendar-event"></i> Lịch xuất hàng</span>
-    </div>
     <div id="calendar-box"></div>
   </div>
 
-  <!-- VIEW DANH SÁCH LÔ -->
+  <!-- VIEW DANH SÁCH LÔ (4.0) -->
   <div id="list-view" style="display:none">
-    <div class="toolbar">
-      <div class="toolbar-left" style="flex-wrap:wrap">
-        <button class="btn btn-sm" id="btn-back-calendar"><i class="ti ti-calendar"></i> Về lịch</button>
-        <span id="shipment-count" style="font-size:13px;color:var(--text-muted)">Đang tải...</span>
-        <select class="form-select" id="filter-status" style="width:140px;padding:6px 8px">
-          <option value="">Tất cả</option>
-          <option value="pending">Chờ xử lý</option>
-          <option value="booking">Chờ booking</option>
-          <option value="processing">Đang xử lý</option>
-          <option value="done">Hoàn tất</option>
-        </select>
-        <select class="form-select" id="filter-month" style="width:160px;padding:6px 8px">
-          <option value="">Tất cả tháng</option>
-        </select>
-        <select class="form-select" id="filter-customer" style="width:170px;padding:6px 8px">
-          <option value="">Tất cả khách</option>
-        </select>
-        <input class="form-input" id="filter-invoice" placeholder="Tìm số Inv..." style="width:160px;padding:6px 8px">
+    <div class="lh-tb">
+      <h1>Lô hàng</h1>
+      <div class="lh-box lh-mon">
+        <button type="button" id="lh-prev" aria-label="Tháng trước"><i class="ti ti-chevron-left"></i></button>
+        <select id="filter-month" aria-label="Tháng của lô"><option value="">Tất cả tháng</option></select>
+        <button type="button" id="lh-next" aria-label="Tháng sau"><i class="ti ti-chevron-right"></i></button>
       </div>
-      <div class="toolbar-right">
-        <button class="btn" id="btn-import-plan" style="display:none">
-          <i class="ti ti-file-import"></i> Import kế hoạch
-        </button>
-        <button class="btn btn-primary" id="btn-add-shipment" style="display:none">
-          <i class="ti ti-plus"></i> Thêm lô hàng
-        </button>
+      <div class="lh-box lh-seg" role="group" aria-label="Lọc theo tình trạng" id="lh-seg">
+        <button type="button" data-v="open" class="on">Chưa xong<b id="lh-n-open">0</b></button>
+        <button type="button" data-v="done">Hoàn tất<b id="lh-n-done">0</b></button>
+        <button type="button" data-v="">Tất cả<b id="lh-n-all">0</b></button>
       </div>
+      <select id="filter-status" hidden><option value="open" selected>Chưa xong</option><option value="done">Hoàn tất</option><option value="">Tất cả</option></select>
+      <label class="lh-box lh-sel"><i class="ti ti-users"></i><select id="filter-customer" aria-label="Lọc theo khách"><option value="">Tất cả khách</option></select></label>
+      <label class="lh-box lh-srch"><i class="ti ti-search"></i><input id="filter-invoice" placeholder="Tìm invoice, booking, cont, khách" autocomplete="off" aria-label="Tìm trong danh sách lô"></label>
+      <button class="btn lh-icb" id="btn-import-plan" style="display:none" title="Nhập kế hoạch từ Excel" aria-label="Nhập kế hoạch từ Excel"><i class="ti ti-file-import"></i></button>
+      <button class="btn btn-primary" id="btn-add-shipment" style="display:none"><i class="ti ti-plus"></i> Thêm lô hàng</button>
+      <button class="btn btn-sm" id="btn-back-calendar" style="display:none"><i class="ti ti-calendar"></i> Về lịch</button>
     </div>
-    <div id="shipment-list" style="position:relative;min-height:300px">
-      <div class="spinner"></div>
+    <section class="lh-kpi" id="lh-kpi" aria-label="Tiến độ tháng"></section>
+    <div class="lh-list">
+      <div class="lh-cols"><div>Lô hàng</div><div>Lộ trình</div><div>Tiến độ</div><div></div></div>
+      <div id="shipment-list" style="position:relative;min-height:200px"><div class="spinner"></div></div>
     </div>
+    <div id="shipment-count" class="lh-count" aria-live="polite"></div>
   </div>
 </div>
 
@@ -213,27 +204,34 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
 </div>
 
 <!-- MODAL: Đăng nhập -->
-<div class="modal-backdrop" id="modal-login">
-  <div class="modal" style="max-width:360px">
-    <div class="modal-title">
-      Đăng nhập
-      <span class="modal-close" onclick="closeModalById('modal-login')"><i class="ti ti-x"></i></span>
-    </div>
-    <div class="form-group">
-      <label class="form-label">Email</label>
-      <input type="email" class="form-input" id="f-login-email" placeholder="email@congty.com" autocomplete="username">
-    </div>
-    <div class="form-group">
-      <label class="form-label">Mật khẩu</label>
-      <input type="password" class="form-input" id="f-admin-pw" placeholder="Nhập mật khẩu" autocomplete="current-password">
-    </div>
-    <div id="login-error" style="color:var(--red-text);font-size:12px;margin-bottom:8px;display:none">Sai email hoặc mật khẩu!</div>
-    <div id="login-info" style="color:var(--green-text);font-size:12px;margin-bottom:8px;display:none"></div>
-    <div style="margin-bottom:10px"><a href="#" id="link-forgot" style="font-size:12px;color:var(--blue-text)">Quên mật khẩu?</a></div>
-    <div class="form-footer">
-      <button type="button" class="btn" onclick="closeModalById('modal-login')">Hủy</button>
-      <button type="button" class="btn btn-primary" id="btn-do-login"><i class="ti ti-login"></i> Đăng nhập</button>
-    </div>
+<div class="modal-backdrop u4-login" id="modal-login">
+  <div class="lgc" role="dialog" aria-modal="true" aria-labelledby="lg-title">
+    <aside class="lgb" aria-hidden="true"><canvas id="lg-aur"></canvas>
+      <div class="lgbi"><span class="lgo">TOS</span><h2>TOSGAMEX</h2><p>Hệ thống quản lý xuất khẩu<br>Tomiya Summit Garment Export</p>
+        <ul><li><i class="ti ti-calendar-event"></i>Lịch xuất hàng và cảnh báo cắt máng</li><li><i class="ti ti-checklist"></i>Tiến độ 10 bước của từng lô</li><li><i class="ti ti-file-export"></i>SI, Packing list, Draft CO, Debit Note</li></ul></div>
+    </aside>
+    <section class="lgf">
+      <button type="button" class="u4-ib lgx modal-close" onclick="closeModalById('modal-login')" aria-label="Đóng, quay lại lịch"><i class="ti ti-x"></i></button>
+      <div id="lg-view-login">
+        <h1 id="lg-title">Đăng nhập</h1><p class="sub">Dùng email công ty mà admin đã tạo cho bạn.</p>
+        <div class="ff2"><input type="email" id="f-login-email" autocomplete="username" placeholder=" "><label for="f-login-email">Email</label><i class="ti ti-mail"></i></div>
+        <div class="ff2"><input type="password" id="f-admin-pw" autocomplete="current-password" placeholder=" "><label for="f-admin-pw">Mật khẩu</label><i class="ti ti-lock"></i><button type="button" class="eye" id="lg-eye" aria-label="Hiện mật khẩu"><i class="ti ti-eye"></i></button></div>
+        <div class="caps" id="lg-caps" hidden><i class="ti ti-arrow-big-up-line"></i>Đang bật Caps Lock</div>
+        <div class="err" id="login-error" role="alert" style="display:none"><i class="ti ti-alert-circle"></i><span id="login-error-tx">Sai email hoặc mật khẩu. Thử lại, hoặc bấm Quên mật khẩu.</span></div>
+        <div id="login-info" style="display:none"></div>
+        <div class="row"><span></span><a href="#" class="lnk" id="link-forgot">Quên mật khẩu?</a></div>
+        <button type="button" class="btn btn-primary go2" id="btn-do-login"><i class="ti ti-login"></i><span>Đăng nhập</span></button>
+      </div>
+      <div id="lg-view-forgot" hidden>
+        <button type="button" class="lnk back" id="lg-back"><i class="ti ti-arrow-left"></i>Quay lại đăng nhập</button>
+        <h1>Đặt lại mật khẩu</h1><p class="sub">Nhập email, hệ thống gửi link đặt lại mật khẩu vào hộp thư.</p>
+        <div class="ff2"><input type="email" id="lg-email2" placeholder=" " autocomplete="username"><label for="lg-email2">Email</label><i class="ti ti-mail"></i></div>
+        <div class="err" id="lg-err2" role="alert" hidden><i class="ti ti-alert-circle"></i><span></span></div>
+        <div class="ok2" id="lg-ok2" role="status" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9"/></svg><span>Đã gửi link tới <b id="lg-okm"></b>. Kiểm tra hộp thư, cả mục Spam.</span></div>
+        <button type="button" class="btn btn-primary go2" id="lg-send"><i class="ti ti-send"></i><span>Gửi link đặt lại</span></button>
+      </div>
+      <footer class="lgv">Phiên bản 4.0 · © 2026 Nguyen Quoc Thi</footer>
+    </section>
   </div>
 </div>
 

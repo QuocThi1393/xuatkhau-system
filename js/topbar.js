@@ -35,7 +35,13 @@ export function initTopbar(active) {
   if (!host) return;
   host.className = "topbar";
   document.documentElement.classList.add("ui4");
-  try { if (localStorage.getItem("ui4-side-mini") === "1") document.documentElement.classList.add("u4-mini"); } catch(e){}
+  // Trang bảng rộng (Định mức, Thanh toán): menu trái tự thu gọn, nhớ riêng cho trang đó
+  const WIDE = ["dinhmuc", "thanhtoan"].includes(active);
+  const MINI_KEY = WIDE ? "ui4-side-mini-" + active : "ui4-side-mini";
+  try {
+    const v = localStorage.getItem(MINI_KEY);
+    if (v === "1" || (WIDE && v === null)) document.documentElement.classList.add("u4-mini");
+  } catch(e){}
 
   const isFriday = new Date().getDay() === 5;
   const warnHTML = `<i class="ti ti-alert-triangle tb-warn" title="Thứ 6 — nhớ Backup dữ liệu!"></i>`;
@@ -301,7 +307,7 @@ export function initTopbar(active) {
   syncCol();
   colBtn.addEventListener("click", () => {
     const mini = document.documentElement.classList.toggle("u4-mini");
-    try { localStorage.setItem("ui4-side-mini", mini ? "1" : "0"); } catch(e){}
+    try { localStorage.setItem(MINI_KEY, mini ? "1" : "0"); } catch(e){}
     syncCol();
     window.dispatchEvent(new Event("resize"));   // bảng Handsontable tự co giãn theo
   });

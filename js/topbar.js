@@ -383,6 +383,21 @@ export function initTopbar(active) {
   // Ô ngày / ô tháng hiện kiểu DD/MM/YYYY, MM/YYYY (thay ô của trình duyệt)
   initDateFields();
 
+  // 4.0: chặn Chrome tự điền tên đăng nhập đã lưu vào các ô tìm kiếm (Chrome bỏ qua autocomplete="off").
+  // Ô để readonly tới khi người dùng bấm/focus vào thì mới mở → trình duyệt không tự điền được.
+  ["tb-search-input", "filter-invoice", "kh-q", "fw-q", "ff-cq", "tt-search"].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el || el.dataset.noFill) return;
+    el.dataset.noFill = "1";
+    el.setAttribute("autocomplete", "off");
+    el.setAttribute("name", "q-" + id);   // tên không giống "username/email"
+    el.readOnly = true;
+    const open = () => { el.readOnly = false; };
+    el.addEventListener("focus", open);
+    el.addEventListener("pointerdown", open);
+    el.addEventListener("blur", () => { el.readOnly = true; });
+  });
+
   // ---------- AUTH ----------
   onAuthChange(() => {
     const on = isLoggedIn();

@@ -1563,6 +1563,40 @@ function buildEmailTable2(s) {
   </table>`;
 }
 
+// 4.0: ô email dạng thẻ. Giá trị thật vẫn nằm ở input ẩn (#em-to, #em-cc), nối bằng "; " như cũ
+function u4TagField(box) {
+  const hid = box.querySelector('input[type="hidden"]'), tin = box.querySelector(".u4-tin");
+  const sep0 = /;/.test(hid.value) ? "; " : (/,/.test(hid.value) ? ", " : "; ");
+  let list = hid.value.split(/[;,]/).map(x => x.trim()).filter(Boolean);
+  const draw = () => {
+    box.querySelectorAll(".u4-tag").forEach(x => x.remove());
+    list.forEach((m, i) => {
+      const t = document.createElement("span");
+      t.className = "u4-tag" + (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m) ? "" : " bad");
+      t.textContent = m;
+      const x = document.createElement("button"); x.type = "button"; x.innerHTML = '<i class="ti ti-x"></i>'; x.setAttribute("aria-label", "Bỏ " + m);
+      x.onclick = () => { list.splice(i, 1); sync(); draw(); tin.focus(); };
+      t.appendChild(x); box.insertBefore(t, tin);
+    });
+  };
+  const sync = () => { hid.value = list.join(sep0); box.closest(".modal-backdrop")?.setAttribute("data-dirty", "1"); };
+  const add = () => { const v = tin.value.split(/[;,\s]+/).map(x => x.trim()).filter(Boolean); if (!v.length) return; list.push(...v); tin.value = ""; sync(); draw(); };
+  tin.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === "," || e.key === ";") { e.preventDefault(); e.stopPropagation(); add(); }
+    else if (e.key === "Backspace" && !tin.value && list.length) { list.pop(); sync(); draw(); }
+  });
+  tin.addEventListener("blur", add);
+  tin.addEventListener("paste", () => setTimeout(add, 0));
+  box.addEventListener("click", e => { if (e.target === box) tin.focus(); });
+  draw();
+}
+// Bỏ phần tô xanh trước khi copy/mở mail để nội dung gửi đi giống hệt bản cũ
+function emailCleanNode(el) {
+  const c = el.cloneNode(true);
+  c.querySelectorAll("span.u4-fill").forEach(sp => sp.replaceWith(...sp.childNodes));
+  return c;
+}
+
 window.cleanCurrentEditor = function(id) {
   const el = document.getElementById(id);
   if (!el) return;
@@ -1629,38 +1663,42 @@ Consignee: {consignee}
 Best regards,`;
 
   const subject = fillEmailTemplate(subjectTpl, vars);
-  const bodyHtml = cleanEmailHtml(fillEmailTemplate(bodyTpl, vars).replace(/\n/g,"<br>"));
+  // 4.0: tô xanh số tự điền từ lô (chỉ trên màn hình; khi Copy/Mở Mail bỏ phần tô)
+  const hlVars = { ...vars };
+  ["container","port","etd","etdShort","description","contract","qty","ctns","kg","cbm","consignee","shortName"].forEach(k => {
+    if (vars[k] !== undefined && vars[k] !== null && String(vars[k]) !== "" && String(vars[k]) !== "—") hlVars[k] = `<span class="u4-fill">${String(vars[k]).replace(/&/g,"&amp;").replace(/</g,"&lt;")}</span>`;
+  });
+  const bodyHtml = cleanEmailHtml(fillEmailTemplate(bodyTpl, hlVars).replace(/\n/g,"<br>"));
+  const emCust = first?.customer || "";
+  const emSub = document.getElementById("email-sub");
+  if (emSub) emSub.textContent = [[...new Set((s.orders||[]).map(o=>o.customer).filter(Boolean))].join(", "), fullPort(s.port), s.container, s.etd ? "ETD " + formatDate(s.etd) : ""].filter(Boolean).join(" · ");
+  const emEsc = v => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
 
   document.getElementById("email-body").innerHTML = `
-    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
-      <div style="display:flex;gap:8px;align-items:center">
-        <span style="width:50px;font-size:12px;font-weight:500;color:var(--text-muted)">To:</span>
-        <input class="form-input" id="em-to" value="${mailTo}" style="flex:1;font-size:12px">
-      </div>
-      <div style="display:flex;gap:8px;align-items:center">
-        <span style="width:50px;font-size:12px;font-weight:500;color:var(--text-muted)">CC:</span>
-        <input class="form-input" id="em-cc" value="${mailCc}" style="flex:1;font-size:12px">
-      </div>
-      <div style="display:flex;gap:8px;align-items:center">
-        <span style="width:50px;font-size:12px;font-weight:500;color:var(--text-muted)">Subject:</span>
-        <input class="form-input" id="em-subject" value="${subject.replace(/"/g,'&quot;')}" style="flex:1;font-size:12px">
-      </div>
+    <div class="u4-tpl${emailTemplate ? "" : " gen"}"><i class="ti ti-template"></i>
+      <span>${emailTemplate ? `Dùng mẫu email riêng của khách <b>${emEsc(emCust)}</b> (trang Khách hàng › Mẫu đã lưu)` : `Dùng mẫu email chung${emCust ? ` (khách <b>${emEsc(emCust)}</b> chưa có mẫu riêng)` : ""}`}</span>
+      ${emCust && isAdmin() ? `<a class="btn btn-sm" href="customers.html#name=${encodeURIComponent(emCust)}"><i class="ti ti-pencil"></i> ${emailTemplate ? "Sửa mẫu" : "Tạo mẫu"}</a>` : ""}</div>
+    <div class="u4-mf">
+      <label for="em-to__in">Gửi tới</label><div class="u4-tags" data-for="em-to"><input type="hidden" id="em-to" value="${emEsc(mailTo)}"><input class="u4-tin" id="em-to__in" placeholder="Thêm email, Enter"></div>
+      <label for="em-cc__in">CC</label><div class="u4-tags" data-for="em-cc"><input type="hidden" id="em-cc" value="${emEsc(mailCc)}"><input class="u4-tin" id="em-cc__in" placeholder="Thêm email, Enter"></div>
+      <label for="em-subject">Tiêu đề</label><input class="form-input" id="em-subject" value="${emEsc(subject)}">
     </div>
-    <div style="font-size:11px;color:var(--text-muted);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">
-      <span>Sửa trực tiếp nội dung bên dưới nếu cần. "Copy nội dung" giữ nguyên bảng khi dán vào Gmail/Outlook; "Mở Mail" chỉ gửi được bản chữ thường (giới hạn của mailto).</span>
-      <button type="button" class="btn btn-sm" onclick="cleanCurrentEditor('em-body')"><i class="ti ti-eraser"></i> Dọn khoảng trắng</button>
-    </div>
-    <div class="rich-edit" id="em-body" contenteditable="true">${bodyHtml}</div>`;
+    <div class="u4-ebar"><span>Sửa trực tiếp nội dung. Phần tô xanh là số tự điền từ lô.</span>
+      <button type="button" class="btn btn-sm" onclick="cleanCurrentEditor('em-body')"><i class="ti ti-eraser"></i> Dọn khoảng trắng</button></div>
+    <div class="rich-edit u4-em" id="em-body" contenteditable="true">${bodyHtml}</div>
+    <p class="u4-note"><i class="ti ti-info-circle"></i> "Copy nội dung" giữ nguyên bảng khi dán vào Gmail/Outlook. "Mở Mail" chỉ gửi được chữ thường, không có bảng (giới hạn của mailto).</p>`;
+  document.querySelectorAll("#email-body .u4-tags").forEach(u4TagField);
   setupRichEditor(document.getElementById("em-body"));
 
   window._emailData = { mailTo, mailCc };
   openModal("modal-email");
 };
 document.getElementById("btn-copy-email").addEventListener("click", async () => {
-  const el = document.getElementById("em-body");
-  if (!el) return;
+  const el0 = document.getElementById("em-body");
+  if (!el0) return;
+  const el = emailCleanNode(el0);
   const html = el.innerHTML;
-  const text = el.innerText;
+  const text = el0.innerText;
   try {
     if (navigator.clipboard && window.ClipboardItem) {
       await navigator.clipboard.write([
@@ -1676,7 +1714,7 @@ document.getElementById("btn-copy-email").addEventListener("click", async () => 
   } catch(e) {
     try {
       const range = document.createRange();
-      range.selectNodeContents(el);
+      range.selectNodeContents(el0);
       const sel = window.getSelection();
       sel.removeAllRanges(); sel.addRange(range);
       document.execCommand("copy");

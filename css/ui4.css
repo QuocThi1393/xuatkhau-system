@@ -928,3 +928,30 @@ html.ui4 .kh-page { max-width:none; }
 @media (max-width:1100px) { .kh-lay { grid-template-columns:minmax(0,1fr); } .kh-ls { position:static; max-height:360px; } .kh-two { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:640px) { .kh-st4 div { padding:10px 12px; } .kh-kv { grid-template-columns:1fr; } }
 .kh-tb { flex-wrap:wrap; } .kh-tb .btn { white-space:nowrap; }
+
+/* ===== 4.0 đợt 3: trang Forwarder (dùng chung khung .kh-*) ===== */
+.kh-ci em.wn { background:var(--warnbg); color:var(--warn); padding:2px 6px; }
+.fw-kv { display:grid; grid-template-columns:190px minmax(0,1fr) auto; gap:4px 12px; align-items:center; font-size:13px; }
+.fw-kv > span { color:var(--muted); }
+.fw-kv > b { font-weight:500; color:var(--ink); overflow-wrap:anywhere; }
+.fw-kv > b i { font-style:normal; font-weight:400; }
+.fw-kv > div { min-height:30px; display:flex; align-items:center; }
+.fw-kv .kh-cp { position:static; }
+.fw-hint { font-size:12px; color:var(--muted); margin-top:8px; }
+.fw-cl { display:flex; flex-wrap:wrap; gap:6px; }
+.fw-c { display:inline-flex; align-items:center; gap:5px; font-size:12px; border:1px solid var(--line); background:var(--band); color:var(--ink); border-radius:14px; padding:2px 10px; text-decoration:none; }
+a.fw-c:hover { border-color:var(--pri); color:var(--pri); }
+.fw-c i { color:var(--muted); }
+.fw-c.bad { background:var(--warnbg); color:var(--warn); border-color:transparent; }
+.fw-c.bad i { color:var(--warn); }
+.fw-warn { display:flex; align-items:flex-start; gap:10px; background:var(--warnbg); color:var(--ink); border-radius:10px; padding:10px 12px; margin-top:10px; font-size:12.5px; }
+.fw-warn > i { color:var(--warn); font-size:18px; }
+.fw-warn > div { flex:1; } .fw-warn b { color:var(--warn); font-weight:600; }
+.fw-warn .btn { background:var(--surface); white-space:nowrap; flex:none; }
+.fw-cnt { margin-left:auto; font-weight:400; font-size:12px; color:var(--muted); }
+.fw-csb { margin:0 0 8px; }
+.fw-chk { display:flex; flex-wrap:wrap; gap:6px; padding:10px; border:1px solid var(--line); border-radius:10px; max-height:180px; overflow-y:auto; background:var(--band); }
+.fw-chk label { display:inline-flex; align-items:center; gap:5px; font-size:12px; cursor:pointer; padding:3px 9px; border:1px solid var(--line2); border-radius:14px; background:var(--surface); color:var(--ink); }
+.fw-chk label:has(input:checked) { border-color:var(--pri); background:var(--soft); }
+.fw-chk label.bad { border-color:var(--warn); background:var(--warnbg); color:var(--warn); }
+@media (max-width:640px) { .fw-kv { grid-template-columns:minmax(0,1fr) auto; } .fw-kv > span { grid-column:1/-1; margin-top:4px; } }

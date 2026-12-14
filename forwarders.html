@@ -24,31 +24,38 @@
 
 <div id="topbar"></div>
 
-<div class="container">
-  <div class="toolbar">
-    <div class="toolbar-left">
-      <span id="fwd-count" style="font-size:13px;color:var(--text-muted)">Đang tải...</span>
-    </div>
-    <div class="toolbar-right">
-      <button class="btn btn-primary" id="btn-add-fwd"><i class="ti ti-plus"></i> Thêm Forwarder</button>
-    </div>
+<div class="container kh-page">
+  <div class="kh-tb">
+    <h1>Forwarder</h1>
+    <span id="fwd-count" class="kh-cnt">Đang tải...</span>
+    <button class="btn btn-primary" id="btn-add-fwd" style="margin-left:auto"><i class="ti ti-plus"></i> Thêm forwarder</button>
   </div>
-  <div id="fwd-list"><div class="spinner"></div></div>
+  <div class="kh-lay">
+    <aside class="kh-ls">
+      <label class="kh-sb"><i class="ti ti-search"></i><input id="fw-q" type="search" placeholder="Tìm tên, email, MST, khách..." aria-label="Tìm forwarder"></label>
+      <div class="kh-lh">Sắp theo tên</div>
+      <div id="fwd-list" class="kh-list" role="listbox" aria-label="Danh sách forwarder"><div class="spinner"></div></div>
+    </aside>
+    <section id="fw-detail" class="kh-dt" aria-live="polite"></section>
+  </div>
 </div>
 
 <!-- MODAL: Thêm/sửa Forwarder -->
 <div class="modal-backdrop" id="modal-fwd">
-  <div class="modal">
+  <div class="modal" style="max-width:720px">
     <div class="modal-title">
       <span id="fwd-modal-title">Thêm Forwarder</span>
       <span class="modal-close" onclick="closeModalById('modal-fwd')"><i class="ti ti-x"></i></span>
     </div>
     <form id="form-fwd">
+      <div class="u4-sec"><h3><i class="ti ti-id-badge-2"></i> Nhận diện</h3>
       <div class="form-group">
-        <label class="form-label">Tên Forwarder (keyword) *</label>
+        <label class="form-label">Tên Forwarder (keyword) <b class="rq">*</b></label>
         <input class="form-input" id="ff-name" placeholder="SITC, ONE, MAERSK..." required>
       </div>
-      <div class="form-row">
+      </div>
+      <div class="u4-sec"><h3><i class="ti ti-mail"></i> Email</h3>
+      <div class="u4-g2">
         <div class="form-group">
           <label class="form-label">Email Booking (→ Mail To)</label>
           <input class="form-input" id="ff-mailbooking" placeholder="booking@fwd.com">
@@ -58,35 +65,41 @@
           <input class="form-input" id="ff-maildoc" placeholder="doc@fwd.com">
         </div>
       </div>
+      </div>
+      <div class="u4-sec"><h3><i class="ti ti-file-description"></i> Thông tin in trên SI</h3>
       <div class="form-group">
-        <label class="form-label">Thông tin Forwarder (tên + địa chỉ + SĐT) — nhập tay</label>
+        <label class="form-label">Tên + địa chỉ + SĐT (nhập tay)</label>
         <textarea class="form-input" id="ff-info" rows="3" placeholder="VD: SITC VIETNAM CO., LTD&#10;123 Nguyen Van A, Q1, HCM&#10;Tel: 028 1234 5678"></textarea>
       </div>
-      <div class="form-row">
+      </div>
+      <div class="u4-sec"><h3><i class="ti ti-building-bank"></i> Thanh toán</h3>
+      <div class="u4-g2">
         <div class="form-group">
-          <label class="form-label">Tên Công Ty theo hóa đơn</label>
+          <label class="form-label">Tên công ty theo hóa đơn</label>
           <input class="form-input" id="ff-invname" placeholder="Tên pháp nhân ghi trên hóa đơn">
         </div>
         <div class="form-group">
           <label class="form-label">Mã số thuế</label>
           <input class="form-input" id="ff-taxcode" placeholder="0300123456">
         </div>
-      </div>
-      <div class="form-row">
         <div class="form-group">
-          <label class="form-label">Ngân Hàng Thanh Toán</label>
+          <label class="form-label">Ngân hàng thanh toán</label>
           <input class="form-input" id="ff-bank" placeholder="VD: Vietcombank — CN Tân Bình">
         </div>
         <div class="form-group">
-          <label class="form-label">Số Tài Khoản</label>
+          <label class="form-label">Số tài khoản</label>
           <input class="form-input" id="ff-account" placeholder="0071000123456">
         </div>
       </div>
-      <div class="form-group">
-        <label class="form-label">Liên kết khách hàng (chọn nhiều)</label>
-        <div id="ff-customers" style="display:flex;flex-wrap:wrap;gap:8px;padding:10px;border:0.5px solid var(--border-md);border-radius:var(--radius-md);max-height:160px;overflow-y:auto"></div>
+      <div class="fw-hint">Trang Thanh toán tự điền ngân hàng, số tài khoản và MST khi chọn đúng tên công ty này.</div>
+      </div>
+      <div class="u4-sec"><h3><i class="ti ti-users"></i> Khách hàng liên kết <span class="fw-cnt" id="ff-ccount"></span></h3>
+        <label class="kh-sb fw-csb"><i class="ti ti-search"></i><input id="ff-cq" type="search" placeholder="Lọc tên khách..." aria-label="Lọc tên khách"></label>
+        <div id="ff-customers" class="fw-chk"></div>
+        <div class="fw-hint">SI của lô tự chọn forwarder này khi tên khách của lô có trong danh sách (khớp theo tên).</div>
       </div>
       <div class="form-footer">
+        <span class="u4-kb">Ctrl+Enter: Lưu · Esc: Đóng</span>
         <button type="button" class="btn" onclick="closeModalById('modal-fwd')">Hủy</button>
         <button type="submit" class="btn btn-primary"><i class="ti ti-check"></i> Lưu</button>
       </div>
@@ -117,19 +130,22 @@ import { db } from "./js/firebase-config.js";
 import { isAdmin, isLoggedIn, logout, onAuthChange } from "./js/auth.js";
 import { initTopbar } from "./js/topbar.js";
 initTopbar("forwarders");
-import { showToast, openModal, closeModal } from "./js/utils.js";
+import { showToast, openModal, closeModal, normName, uiConfirm } from "./js/utils.js";
 import {
   collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 window.closeModalById = closeModal;
-let allFwd = [], allCustomers = [], editingId = null;
+let allFwd = [], allCustomers = [], allShipments = [], editingId = null, selId = null;
+const esc = v => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const initials = n => { const w = String(n||"").trim().split(/\s+/).filter(Boolean); return ((w[0]||"?")[0] + ((w[0]||"")[1] || "")).toUpperCase(); };
+const thisMonth = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`; })();
 
 function updateAdminUI() {
   const admin = isAdmin();
   document.getElementById("admin-indicator").style.display = admin ? "flex" : "none";
   document.getElementById("login-label").textContent = admin ? "Đăng xuất" : "Đăng nhập";
-  document.getElementById("btn-add-fwd").style.display = admin ? "flex" : "none";
+  document.getElementById("btn-add-fwd").style.display = admin ? "" : "none";
   renderList();
 }
 document.getElementById("btn-login-toggle").addEventListener("click", async () => {
@@ -137,16 +153,49 @@ document.getElementById("btn-login-toggle").addEventListener("click", async () =
   else location.href = "index.html";   // Đăng nhập tại trang chủ
 });
 
-function renderCustomerCheckboxes(selected=[]) {
-  const box = document.getElementById("ff-customers");
-  if (!allCustomers.length) { box.innerHTML = `<span style="font-size:12px;color:var(--text-muted)">Chưa có khách hàng nào</span>`; return; }
-  box.innerHTML = allCustomers.map(c => `
-    <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;padding:4px 8px;border:0.5px solid var(--border);border-radius:var(--radius-md)">
-      <input type="checkbox" value="${c.name}" ${selected.includes(c.name)?"checked":""}> ${c.name}
-    </label>`).join("");
+// ===== Liên kết khách (theo tên, normName) =====
+const custKeys = () => new Set(allCustomers.map(c => normName(c.name)));
+const isKnown = (name, keys = custKeys()) => keys.has(normName(name));
+const squash = s => normName(s).replace(/[^a-z0-9]/gi, "");
+// Gợi ý tên khách gần đúng cho tên không khớp (bỏ dấu cách, chấm, gạch...)
+function suggestFor(name) {
+  const q = squash(name); if (!q) return null;
+  return allCustomers.find(c => squash(c.name) === q)
+      || allCustomers.find(c => { const k = squash(c.name); return k.length >= 3 && (k.includes(q) || q.includes(k)); })
+      || null;
 }
 
+// ===== Cửa sổ Thêm / Sửa =====
+let ffSelected = new Set();
+function renderCustomerCheckboxes(selected = []) {
+  ffSelected = new Set(selected);
+  document.getElementById("ff-cq").value = "";
+  drawCustomerChecks();
+}
+function drawCustomerChecks() {
+  const box = document.getElementById("ff-customers");
+  const q = normName(document.getElementById("ff-cq").value || "");
+  const keys = custKeys();
+  // Giữ cả tên đã liên kết nhưng không còn trong danh sách khách (để lưu không bị mất)
+  const orphans = [...ffSelected].filter(n => !isKnown(n, keys));
+  const items = [...orphans.map(n => ({ name: n, orphan: true })), ...allCustomers.map(c => ({ name: c.name, orphan: false }))];
+  document.getElementById("ff-ccount").textContent = ffSelected.size + " đã chọn";
+  if (!items.length) { box.innerHTML = `<span class="kh-none">Chưa có khách hàng nào</span>`; return; }
+  const shown = items.filter(x => !q || normName(x.name).includes(q));
+  box.innerHTML = shown.length ? shown.map(x => `
+    <label class="${x.orphan ? "bad" : ""}" ${x.orphan ? `title="Tên này không khớp khách nào trong danh sách khách hàng"` : ""}>
+      <input type="checkbox" value="${esc(x.name)}" ${ffSelected.has(x.name) ? "checked" : ""}> ${x.orphan ? `<i class="ti ti-alert-triangle"></i>` : ""}${esc(x.name)}
+    </label>`).join("") : `<span class="kh-none">Không có khách nào khớp</span>`;
+}
+document.getElementById("ff-cq").addEventListener("input", drawCustomerChecks);
+document.getElementById("ff-customers").addEventListener("change", e => {
+  const i = e.target.closest("input[type=checkbox]"); if (!i) return;
+  if (i.checked) ffSelected.add(i.value); else ffSelected.delete(i.value);
+  document.getElementById("ff-ccount").textContent = ffSelected.size + " đã chọn";
+});
+
 document.getElementById("btn-add-fwd").addEventListener("click", () => {
+  if (!isAdmin()) return;
   editingId = null;
   document.getElementById("fwd-modal-title").textContent = "Thêm Forwarder";
   document.getElementById("form-fwd").reset();
@@ -156,7 +205,8 @@ document.getElementById("btn-add-fwd").addEventListener("click", () => {
 
 document.getElementById("form-fwd").addEventListener("submit", async e => {
   e.preventDefault();
-  const linked = [...document.querySelectorAll('#ff-customers input:checked')].map(i=>i.value);
+  // Giữ đúng thứ tự cũ: tên trong danh sách khách trước, tên lẻ (không khớp) giữ nguyên
+  const linked = [...ffSelected];
   const data = {
     name: document.getElementById("ff-name").value.trim(),
     mailBooking: document.getElementById("ff-mailbooking").value.trim(),
@@ -173,44 +223,134 @@ document.getElementById("form-fwd").addEventListener("submit", async e => {
     else {
       const dup = allFwd.find(f=>(f.name||"").toLowerCase()===data.name.toLowerCase());
       if (dup) { showToast("Tên forwarder đã tồn tại!"); return; }
-      await addDoc(collection(db,"forwarders"), {...data, createdAt: serverTimestamp()});
+      const ref = await addDoc(collection(db,"forwarders"), {...data, createdAt: serverTimestamp()});
+      if (ref && ref.id) selId = ref.id;
       showToast("Đã thêm!");
     }
     closeModal("modal-fwd"); e.target.reset(); editingId = null;
   } catch(err){ showToast("Lỗi: "+err.message); }
 });
 
-function renderList() {
-  const admin = isAdmin();
-  document.getElementById("fwd-count").textContent = allFwd.length + " forwarder";
-  const cont = document.getElementById("fwd-list");
-  if (!allFwd.length) { cont.innerHTML = `<div class="empty-state"><i class="ti ti-truck-delivery"></i><p>Chưa có forwarder nào</p></div>`; return; }
-  cont.innerHTML = "";
-  allFwd.forEach(f => {
-    const card = document.createElement("div");
-    card.className = "shipment-card";
-    card.innerHTML = `
-      <div style="padding:14px 16px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start">
-          <div style="font-size:15px;font-weight:500">${f.name}${f.taxCode?`<span class="badge" style="margin-left:8px;font-size:11px;font-weight:400;color:var(--text-muted)">MST: ${f.taxCode}</span>`:""}</div>
-          ${admin?`<div style="display:flex;gap:6px">
-            <button class="btn btn-sm" onclick="editFwd('${f.id}')"><i class="ti ti-edit"></i></button>
-            <button class="btn btn-sm btn-danger" onclick="deleteFwd('${f.id}')"><i class="ti ti-trash"></i></button>
-          </div>`:""}
-        </div>
-        <div style="margin-top:8px;font-size:12px;color:var(--text-muted)">
-          <div><b>Email Booking (To):</b> ${f.mailBooking||"—"}</div>
-          <div><b>Email Doc (CC):</b> ${f.mailDoc||"—"}</div>
-          ${f.info?`<div style="margin-top:4px;white-space:pre-line"><b>Thông tin:</b> ${f.info.replace(/</g,"&lt;")}</div>`:""}
-        </div>
-        <div style="margin-top:8px;font-size:11px">
-          <b style="color:var(--text-muted)">Khách hàng liên kết:</b>
-          ${(f.customers||[]).length ? (f.customers||[]).map(c=>`<span class="badge badge-blue" style="margin:2px">${c}</span>`).join("") : '<span style="color:var(--text-muted)">—</span>'}
-        </div>
-      </div>`;
-    cont.appendChild(card);
-  });
+// ===== Danh sách trái + chi tiết phải =====
+function matchQ(f, q) {
+  if (!q) return true;
+  return [f.name, f.mailBooking, f.mailDoc, f.invoiceName, f.taxCode, f.bankName, f.bankAccount, f.info, ...(f.customers||[])]
+    .filter(Boolean).join(" ").toLowerCase().includes(q);
 }
+function renderList() {
+  const cont = document.getElementById("fwd-list");
+  document.getElementById("fwd-count").textContent = allFwd.length + " forwarder";
+  if (!allFwd.length) {
+    cont.innerHTML = `<div class="u4-empty"><i class="ti ti-truck-delivery"></i>Chưa có forwarder nào</div>`;
+    renderDetail(); return;
+  }
+  const q = (document.getElementById("fw-q").value || "").trim().toLowerCase();
+  const keys = custKeys();
+  const rows = allFwd.filter(f => matchQ(f, q));
+  if (!selId || !allFwd.some(f => f.id === selId)) selId = rows[0]?.id || allFwd[0].id;
+  cont.innerHTML = rows.length ? rows.map(f => {
+    const n = (f.customers||[]).length;
+    const bad = allCustomers.length && (f.customers||[]).some(c => !isKnown(c, keys));
+    const sub = f.mailBooking || f.mailDoc || (f.bankAccount ? (f.invoiceName || "") : "Chưa có thông tin thanh toán");
+    return `<button type="button" class="kh-ci${f.id === selId ? " on" : ""}" role="option" aria-selected="${f.id === selId}" data-id="${f.id}" title="${esc(f.name)}">
+      <span class="av">${esc(initials(f.name))}</span>
+      <b>${esc(f.name)}</b>
+      <small>${esc(sub || "—")}</small>
+      ${bad ? `<em class="wn" title="Có tên khách không khớp danh sách khách hàng"><i class="ti ti-alert-triangle"></i></em>` : `<em class="${n ? "" : "z"}">${n} khách</em>`}
+    </button>`; }).join("") : `<div class="u4-empty"><i class="ti ti-search"></i>Không tìm thấy forwarder nào</div>`;
+  renderDetail();
+}
+function copyBtn(text, label = "Sao chép") {
+  return text ? `<button type="button" class="kh-cp" data-cp="${esc(text)}"><i class="ti ti-copy"></i> <span>${label}</span></button>` : "";
+}
+function mailChips(v) {
+  const list = String(v||"").split(/[;,]/).map(x => x.trim()).filter(Boolean);
+  return list.length ? list.map(m => `<span class="kh-em">${esc(m)}</span>`).join("") : `<span class="kh-none">Chưa có</span>`;
+}
+function renderDetail() {
+  const box = document.getElementById("fw-detail");
+  const f = allFwd.find(x => x.id === selId);
+  if (!f) { box.innerHTML = `<div class="u4-empty"><i class="ti ti-truck-delivery"></i>Chọn một forwarder bên trái để xem chi tiết</div>`; return; }
+  const admin = isAdmin();
+  const keys = custKeys();
+  const linked = f.customers || [];
+  const bad = allCustomers.length ? linked.filter(c => !isKnown(c, keys)) : [];
+  const siTplCount = allCustomers.filter(c => c.siTemplate && c.siTemplate.forwarderId === f.id).length;
+  const lotCount = allShipments.filter(s => s.period === thisMonth && s.si && s.si.forwarderId === f.id).length;
+  const kv = (label, val) => `<span>${label}</span><b>${val ? esc(val) : `<i class="kh-none">Chưa có</i>`}</b><div>${copyBtn(val)}</div>`;
+  const sug = bad.map(n => { const s = suggestFor(n); return s ? `"${esc(n)}" có thể là <b>${esc(s.name)}</b>` : `"${esc(n)}" không có trong danh sách khách`; });
+  box.innerHTML = `
+    <div class="kh-hd">
+      <span class="av3">${esc(initials(f.name))}</span>
+      <div class="kh-ht"><h2>${esc(f.name)}</h2>
+        <div class="m">${f.taxCode ? `<span>MST ${esc(f.taxCode)}</span>` : ""}${f.invoiceName ? `<span>${esc(f.invoiceName)}</span>` : ""}</div></div>
+      ${admin ? `<div class="act">
+        <button class="btn btn-sm" onclick="editFwd('${f.id}')"><i class="ti ti-edit"></i> Sửa</button>
+        <span class="kh-more"><button class="btn btn-sm" aria-label="Thêm thao tác" aria-haspopup="menu" onclick="fwMore(event)"><i class="ti ti-dots"></i></button>
+          <span class="kh-mn" role="menu" hidden>
+            <button role="menuitem" class="red" onclick="deleteFwd('${f.id}')"><i class="ti ti-trash"></i> Xóa forwarder</button>
+          </span></span>
+      </div>` : ""}
+    </div>
+    <div class="kh-st4">
+      <div><b>${linked.length}</b><span>Khách liên kết</span></div>
+      <div><b>${siTplCount}</b><span>Khách dùng trong SI mẫu</span></div>
+      <div><b>${lotCount}</b><span>Lô tháng ${thisMonth.slice(5)} có SI chọn forwarder này</span></div>
+    </div>
+    <div class="kh-sec"><h3><i class="ti ti-mail"></i> Email</h3>
+      <div class="kh-ml"><span>To</span><div class="chips">${mailChips(f.mailBooking)}</div>${copyBtn(f.mailBooking)}</div>
+      <div class="kh-ml"><span>CC</span><div class="chips">${mailChips(f.mailDoc)}</div>${copyBtn(f.mailDoc)}</div>
+    </div>
+    <div class="kh-sec"><h3><i class="ti ti-file-description"></i> Thông tin in trên SI</h3>
+      <div class="kh-ad">${copyBtn(f.info)}<pre>${esc(f.info || "—")}</pre></div>
+    </div>
+    <div class="kh-sec"><h3><i class="ti ti-building-bank"></i> Thanh toán</h3>
+      <div class="fw-kv">${kv("Tên công ty theo hóa đơn", f.invoiceName)}${kv("Mã số thuế", f.taxCode)}${kv("Ngân hàng", f.bankName)}${kv("Số tài khoản", f.bankAccount)}</div>
+      <div class="fw-hint">Trang Thanh toán tự điền ngân hàng, số tài khoản và MST khi chọn tên công ty này.</div>
+    </div>
+    <div class="kh-sec"><h3><i class="ti ti-users"></i> Khách hàng liên kết (${linked.length})</h3>
+      <div class="fw-cl">${linked.length ? linked.map(n => isKnown(n, keys) || !allCustomers.length
+        ? `<a class="fw-c" href="customers.html#name=${encodeURIComponent(n)}" title="Mở khách ${esc(n)}"><i class="ti ti-link"></i> ${esc(n)}</a>`
+        : `<span class="fw-c bad" title="Không khớp khách nào trong danh sách khách hàng"><i class="ti ti-unlink"></i> ${esc(n)}</span>`).join("")
+        : `<span class="kh-none">Chưa liên kết khách nào</span>`}</div>
+      ${bad.length ? `<div class="fw-warn"><i class="ti ti-alert-triangle"></i><div><b>${bad.length} tên khách không khớp danh sách khách hàng</b>
+        <div>${sug.join("<br>")}. SI của lô khách này sẽ không tự chọn forwarder.</div></div>
+        ${admin ? `<button class="btn btn-sm" onclick="editFwd('${f.id}')">Chọn lại khách</button>` : ""}</div>` : ""}
+      <div class="fw-hint">SI của lô tự chọn forwarder khi tên khách của lô có trong danh sách này (khớp theo tên).</div>
+    </div>`;
+}
+window.fwMore = function(e) {
+  e.stopPropagation();
+  const mn = e.currentTarget.nextElementSibling;
+  const show = mn.hidden;
+  document.querySelectorAll(".kh-mn").forEach(x => x.hidden = true);
+  mn.hidden = !show;
+};
+document.addEventListener("click", e => {
+  if (!e.target.closest(".kh-more")) document.querySelectorAll(".kh-mn").forEach(x => x.hidden = true);
+  const cp = e.target.closest(".kh-cp");
+  if (cp) {
+    const t = cp.dataset.cp;
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).catch(() => {
+      const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (x) {} ta.remove();
+    });
+    cp.classList.add("ok"); cp.querySelector("span").textContent = "Đã chép";
+    clearTimeout(cp._t); cp._t = setTimeout(() => { cp.classList.remove("ok"); cp.querySelector("span").textContent = "Sao chép"; }, 1500);
+  }
+});
+document.getElementById("fwd-list").addEventListener("click", e => {
+  const b = e.target.closest(".kh-ci"); if (!b) return;
+  selId = b.dataset.id; renderList();
+  document.querySelector(`.kh-ci[data-id="${selId}"]`)?.focus();
+});
+document.getElementById("fwd-list").addEventListener("keydown", e => {
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  const items = [...document.querySelectorAll(".kh-ci")];
+  const i = items.findIndex(x => x.dataset.id === selId);
+  const n = items[Math.max(0, Math.min(items.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
+  if (n) { e.preventDefault(); selId = n.dataset.id; renderList(); document.querySelector(`.kh-ci[data-id="${selId}"]`)?.focus(); }
+});
+document.getElementById("fw-q").addEventListener("input", () => { selId = null; renderList(); });
 
 window.editFwd = function(id) {
   const f = allFwd.find(x=>x.id===id);
@@ -230,22 +370,31 @@ window.editFwd = function(id) {
 };
 
 window.deleteFwd = async function(id) {
-  if (!confirm("Xóa forwarder này?")) return;
+  const f = allFwd.find(x => x.id === id); if (!f) return;
+  const used = allCustomers.filter(c => c.siTemplate && c.siTemplate.forwarderId === id).length;
+  const ok = await uiConfirm("", { title: "Xóa forwarder?", danger: true, okText: "Xóa",
+    html: `Xóa forwarder "${esc(f.name)}"?` + (used ? `<br><br>Đang có <b>${used} khách</b> chọn forwarder này trong SI mẫu. Sau khi xóa, SI mẫu của các khách đó sẽ không còn forwarder.` : "") });
+  if (!ok) return;
   await deleteDoc(doc(db,"forwarders",id));
   showToast("Đã xóa!");
 };
 
-// Load customers (cho checkbox) + forwarders — chỉ khi đã đăng nhập
+// Load customers + forwarders + lô hàng (chỉ đọc, để đếm) — chỉ khi đã đăng nhập
 let _unsub1=null,_unsub2=null;
 function startData() {
   if (_unsub1) return;
   _unsub1 = onSnapshot(query(collection(db,"customers"), orderBy("name")), snap => {
     allCustomers = snap.docs.map(d=>({id:d.id,...d.data()}));
+    renderList();
   }, err => { console.warn("Firestore:", err.message); });
   _unsub2 = onSnapshot(query(collection(db,"forwarders"), orderBy("name")), snap => {
     allFwd = snap.docs.map(d=>({id:d.id,...d.data()}));
     renderList();
   }, err => { console.warn("Firestore:", err.message); });
+  onSnapshot(collection(db, "shipments"), snap => {
+    allShipments = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderDetail();
+  }, err => { console.warn("Firestore shipments:", err.message); });
 }
 
 onAuthChange(user => {

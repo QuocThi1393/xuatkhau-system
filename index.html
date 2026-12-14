@@ -133,50 +133,40 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
 <div class="modal-backdrop" id="modal-import-plan">
   <div class="modal" style="max-width:1200px;width:96vw">
     <div class="modal-title">
-      <span id="import-modal-title">Nhập kế hoạch xuất hàng</span>
+      <span class="u4-mt"><span id="import-modal-title">Nhập kế hoạch xuất hàng</span><small class="u4-sub" id="import-plan-sub">Dán từ Excel, hệ thống tự tách lô theo dòng tổng</small></span>
       <span class="modal-close" onclick="closeModalById('modal-import-plan')"><i class="ti ti-x"></i></span>
     </div>
 
     <div id="import-step1">
-      <div style="font-size:13px;color:var(--text-muted);margin-bottom:8px">
-        Dán dữ liệu từ Excel vào bảng (click ô <b>STUFFING DATE</b> dòng đầu rồi Ctrl+V). Hệ thống tự tách lô theo <b>dòng tổng</b> (dòng chứa 40F*1, 20F*1, AIR, LCL... và không có mã hàng). Dán đúng 9 cột đầu: Stuffing Date, ETD, POD, Customer, Contract, Index, Items, Qty PCS, Qty CTNs.
-      </div>
-      <div id="hot-import" class="ht-wrap"></div>
-      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:10px">
-        <button class="btn btn-sm" id="btn-clear-import"><i class="ti ti-eraser"></i> Xóa hết</button>
-        <div style="display:flex;gap:8px">
-          <button class="btn" onclick="closeModalById('modal-import-plan')">Hủy</button>
-          <button class="btn btn-primary" id="btn-parse-plan"><i class="ti ti-analyze"></i> Phân tích & xem trước</button>
-        </div>
+      <div class="u4-steps"><span class="u4-sp on"><em>1</em> Dán dữ liệu</span><span class="u4-sl"></span><span class="u4-sp"><em>2</em> Kiểm tra và lưu</span></div>
+      <p class="u4-help" style="margin-bottom:6px">Bấm ô <b>STUFFING DATE</b> dòng 1 rồi Ctrl+V. Dán đúng 9 cột đầu theo thứ tự:</p>
+      <div class="u4-chips"><span class="k">STUFFING DATE</span><span class="k">ETD</span><span class="k">POD</span><span class="k">Customer</span><span class="k">Contract</span><span class="k">Index</span><span class="k">Items</span><span class="k">Qty (PCS)</span><span class="k">Qty (CTNs)</span><span>Kgs/Carton</span><span>Qty (Kgs)</span><span>Dimension</span><span>CBM</span><span>HS CODE</span><span>C/O FORM</span><span>Note</span></div>
+      <div id="hot-import" class="ht-wrap u4-hot105"></div>
+      <div class="u4-leg"><span><i class="sw tot"></i>Dòng tổng (40F*1, 20F*1, AIR, LCL... và không có mã hàng) = hết một lô</span><span><i class="sw ro"></i>Tự tính, không cần dán</span></div>
+      <div class="u4-foot">
+        <div class="u4-left"><button class="btn" id="btn-clear-import"><i class="ti ti-eraser"></i> Xóa hết</button><span class="u4-kb">Ctrl+Enter: Phân tích</span></div>
+        <button class="btn" onclick="closeModalById('modal-import-plan')">Hủy</button>
+        <button class="btn btn-primary" id="btn-parse-plan"><i class="ti ti-analyze"></i> Phân tích và xem trước</button>
       </div>
     </div>
 
     <div id="import-step2" style="display:none">
-      <div style="font-size:13px;font-weight:500;margin-bottom:12px" id="import-summary"></div>
-      <div style="overflow-y:auto;max-height:440px;border:0.5px solid var(--border);border-radius:var(--radius-md)">
-        <table class="data-table" style="table-layout:fixed">
-          <colgroup>
-            <col style="width:36px"><col style="width:110px"><col style="width:90px">
-            <col style="width:70px"><col style="width:60px"><col style="width:90px">
-            <col style="width:130px"><col style="width:auto">
-          </colgroup>
+      <div class="u4-steps"><span class="u4-sp ok"><em><i class="ti ti-check"></i></em> Dán dữ liệu</span><span class="u4-sl"></span><span class="u4-sp on"><em>2</em> Kiểm tra và lưu</span></div>
+      <div class="u4-sum" id="import-summary"></div>
+      <div class="u4-ptw">
+        <table class="u4-pt">
           <thead><tr>
-            <th></th><th>Cảng / ETD</th><th>Quy cách</th>
-            <th>Đơn</th><th>Trùng</th><th>Xử lý</th>
-            <th>Mã hàng (mẫu)</th><th>Khách hàng</th>
+            <th></th><th>Cảng · ngày</th><th>Thuộc tháng</th><th>Quy cách</th>
+            <th>Đơn</th><th>Mã hàng</th><th>Khách hàng</th><th>Xử lý</th>
           </tr></thead>
           <tbody id="import-preview-tbody"></tbody>
         </table>
       </div>
-      <div style="font-size:12px;color:var(--text-muted);margin-top:8px">
-        💡 Lô <span style="color:var(--amber-text);font-weight:500">⚠️ Trùng</span> = đã có (so theo mã hàng). Tick "Ghi đè" để cập nhật đơn hàng, giữ nguyên checklist & thông tin tàu.
-      </div>
-      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px">
-        <button class="btn" id="btn-back-import"><i class="ti ti-arrow-left"></i> Sửa lại</button>
-        <div style="display:flex;gap:8px">
-          <button class="btn" onclick="closeModalById('modal-import-plan')">Hủy</button>
-          <button class="btn btn-primary" id="btn-confirm-import-plan"><i class="ti ti-check"></i> Xác nhận lưu</button>
-        </div>
+      <p class="u4-note"><i class="ti ti-info-circle"></i> Ghi đè = thay đơn hàng, cảng, quy cách, ngày; <b>giữ nguyên</b> checklist, tàu, booking, container, INV. Lô trùng được dò theo mã hàng như cũ.</p>
+      <div class="u4-foot">
+        <div class="u4-left"><button class="btn" id="btn-back-import"><i class="ti ti-arrow-left"></i> Sửa lại</button><span class="u4-kb">Ctrl+Enter: Lưu</span></div>
+        <button class="btn" onclick="closeModalById('modal-import-plan')">Hủy</button>
+        <button class="btn btn-primary" id="btn-confirm-import-plan"><i class="ti ti-check"></i> <span id="import-save-lb">Xác nhận lưu</span></button>
       </div>
     </div>
   </div>
@@ -186,19 +176,19 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
 <div class="modal-backdrop" id="modal-edit-orders">
   <div class="modal" style="max-width:1200px;width:96vw">
     <div class="modal-title">
-      <span id="edit-orders-title">Chỉnh sửa đơn hàng</span>
+      <span class="u4-mt"><span id="edit-orders-title">Chỉnh sửa đơn hàng</span><small class="u4-sub" id="edit-orders-sub"></small></span>
       <span class="modal-close" onclick="closeModalById('modal-edit-orders')"><i class="ti ti-x"></i></span>
     </div>
-    <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">
-      Chỉnh sửa trực tiếp như Excel. Copy/paste, kéo fill thoải mái. Qty(Kgs) và CBM tự tính. Xong bấm <b>Lưu</b>.
+    <div>
+    <div class="u4-role" id="edit-orders-role"></div>
+    <div id="hot-edit" class="ht-wrap u4-hot12"></div>
+    <div class="u4-tot" id="edit-orders-total"></div>
+    <div class="u4-leg"><span><i class="sw ro"></i>Khóa (tự tính hoặc không có quyền)</span><span><i class="sw chg"></i>Ô vừa sửa, chưa lưu</span><span>Copy/paste, kéo điền như Excel. Qty (Kgs) và CBM tự tính khi sửa CTNs, Kgs/Carton, Dimension.</span></div>
+    <div class="u4-foot">
+      <div class="u4-left"><button class="btn" id="btn-add-edit-row"><i class="ti ti-row-insert-bottom"></i> Thêm dòng</button><span class="u4-kb">Ctrl+S: Lưu · Esc: Đóng</span></div>
+      <button class="btn" onclick="closeModalById('modal-edit-orders')">Hủy</button>
+      <button class="btn btn-primary" id="btn-save-edit-orders"><i class="ti ti-device-floppy"></i> Lưu thay đổi</button>
     </div>
-    <div id="hot-edit" class="ht-wrap"></div>
-    <div style="display:flex;justify-content:space-between;gap:8px;margin-top:10px">
-      <button class="btn btn-sm" id="btn-add-edit-row"><i class="ti ti-plus"></i> Thêm dòng</button>
-      <div style="display:flex;gap:8px">
-        <button class="btn" onclick="closeModalById('modal-edit-orders')">Hủy</button>
-        <button class="btn btn-primary" id="btn-save-edit-orders"><i class="ti ti-device-floppy"></i> Lưu thay đổi</button>
-      </div>
     </div>
   </div>
 </div>
@@ -237,9 +227,9 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
 
 <!-- MODAL: Sửa thông tin lô hàng -->
 <div class="modal-backdrop" id="modal-edit-shipment">
-  <div class="modal" style="max-width:600px">
+  <div class="modal" style="max-width:720px">
     <div class="modal-title">
-      Sửa thông tin lô hàng
+      <span class="u4-mt"><span>Sửa thông tin lô hàng</span><small class="u4-sub" id="edit-shipment-sub"></small></span>
       <span class="modal-close" onclick="closeModalById('modal-edit-shipment')"><i class="ti ti-x"></i></span>
     </div>
     <div id="edit-shipment-body"></div>
@@ -250,7 +240,7 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
 <div class="modal-backdrop" id="modal-email">
   <div class="modal" style="max-width:820px">
     <div class="modal-title">
-      Email Booking
+      <span class="u4-mt"><span>Email Booking</span><small class="u4-sub" id="email-sub"></small></span>
       <span class="modal-close" onclick="closeModalById('modal-email')"><i class="ti ti-x"></i></span>
     </div>
     <div id="email-body"></div>
@@ -274,9 +264,9 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
 
 <!-- MODAL: Shipping Mark -->
 <div class="modal-backdrop" id="modal-shipmark">
-  <div class="modal" style="max-width:520px">
+  <div class="modal" style="max-width:720px">
     <div class="modal-title">
-      Shipping Mark
+      <span class="u4-mt"><span>Shipping Mark</span><small class="u4-sub" id="shipmark-sub"></small></span>
       <span class="modal-close" onclick="closeModalById('modal-shipmark')"><i class="ti ti-x"></i></span>
     </div>
     <div id="shipmark-body"></div>
@@ -341,9 +331,9 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
 
 <!-- MODAL: Gán LC -->
 <div class="modal-backdrop" id="modal-assign-lc">
-  <div class="modal" style="max-width:480px">
+  <div class="modal" style="max-width:500px">
     <div class="modal-title">
-      Gán lô hàng vào LC
+      <span class="u4-mt"><span>Gán lô hàng vào LC</span><small class="u4-sub" id="assign-lc-sub"></small></span>
       <span class="modal-close" onclick="closeModalById('modal-assign-lc')"><i class="ti ti-x"></i></span>
     </div>
     <div id="assign-lc-body"></div>
@@ -352,9 +342,9 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
 
 <!-- MODAL: Xuất SI (Draft B/L) -->
 <div class="modal-backdrop" id="modal-si">
-  <div class="modal" style="max-width:640px">
+  <div class="modal" style="max-width:720px">
     <div class="modal-title">
-      Xuất SI (Draft B/L)
+      <span class="u4-mt"><span>Xuất SI (Draft B/L)</span><small class="u4-sub" id="si-sub"></small></span>
       <span class="modal-close" onclick="closeModalById('modal-si')"><i class="ti ti-x"></i></span>
     </div>
     <div id="si-form-body"></div>
@@ -363,9 +353,9 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
 
 <!-- MODAL: Xuất Debit Note (Commercial Invoice + Debit Note) -->
 <div class="modal-backdrop" id="modal-debitnote">
-  <div class="modal" style="max-width:640px">
+  <div class="modal" style="max-width:720px">
     <div class="modal-title">
-      Xuất Debit Note
+      <span class="u4-mt"><span>Xuất Debit Note</span><small class="u4-sub" id="debitnote-sub"></small></span>
       <span class="modal-close" onclick="closeModalById('modal-debitnote')"><i class="ti ti-x"></i></span>
     </div>
     <div id="debitnote-form-body"></div>
@@ -374,9 +364,9 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
 
 <!-- MODAL: Thông tin chức vụ và con dấu (cài đặt chung, chỉ Admin) -->
 <div class="modal-backdrop" id="modal-debitnote-settings">
-  <div class="modal" style="max-width:520px">
+  <div class="modal" style="max-width:560px">
     <div class="modal-title">
-      Thông tin chức vụ và con dấu
+      <span class="u4-mt"><span>Thông tin chức vụ và con dấu</span><small class="u4-sub" id="debitnote-settings-sub">Dùng chung cho Debit Note và Packing List</small></span>
       <span class="modal-close" onclick="closeModalById('modal-debitnote-settings')"><i class="ti ti-x"></i></span>
     </div>
     <div id="debitnote-settings-body"></div>
@@ -385,9 +375,9 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
 
 <!-- MODAL: Xem lại / chỉnh sửa Draft CO -->
 <div class="modal-backdrop" id="modal-co-draft">
-  <div class="modal" style="max-width:640px">
+  <div class="modal" style="max-width:760px">
     <div class="modal-title">
-      <span id="co-draft-title">Xem lại Draft CO</span>
+      <span class="u4-mt"><span id="co-draft-title">Xem lại Draft CO</span><small class="u4-sub" id="co-draft-sub"></small></span>
       <span class="modal-close" onclick="closeModalById('modal-co-draft')"><i class="ti ti-x"></i></span>
     </div>
     <div id="co-draft-body"></div>

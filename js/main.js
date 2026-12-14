@@ -287,7 +287,18 @@ function initImportHot() {
     columns: COLS,
     colHeaders: COLS.map(c => c.title),
     rowHeaders: true,
-    height: 420,
+    height: 390,
+    rowHeights: 21,
+    cells: function(row, col) {
+      // 4.0: tô cam dòng tổng (không có Items/Contract/Index nhưng có chữ quy cách), tô xám cột tự tính
+      const r = this.instance.getSourceDataAtRow(row) || {};
+      const isOrder = ["items","contract","index"].some(k => String(r[k] ?? "").trim());
+      const txt = ["customer","pod"].some(k => String(r[k] ?? "").trim());
+      const cls = [];
+      if (!isOrder && txt) cls.push("u4-totrow");
+      if (COLS[col] && COLS[col].readOnly) cls.push("ht-readonly-cell");
+      return cls.length ? { className: cls.join(" ") } : {};
+    },
     width: "100%",
     stretchH: "none",
     minSpareRows: 5,
@@ -326,7 +337,18 @@ document.getElementById("btn-clear-import").addEventListener("click", () => {
 document.getElementById("btn-back-import").addEventListener("click", () => {
   document.getElementById("import-step1").style.display = "";
   document.getElementById("import-step2").style.display = "none";
+  document.querySelector("#modal-import-plan .modal").scrollTop = 0;
 });
+
+// 4.0: Ctrl+Enter trong cửa sổ Nhập kế hoạch (bảng Excel không tự nhận) → Phân tích / Lưu
+document.addEventListener("keydown", e => {
+  const m = document.getElementById("modal-import-plan");
+  if (!m.classList.contains("open") || !(e.ctrlKey || e.metaKey) || e.key !== "Enter") return;
+  if (importHot && importHot.getActiveEditor && importHot.getActiveEditor()?.isOpened?.()) return;
+  e.preventDefault(); e.stopPropagation();
+  const s2 = document.getElementById("import-step2").style.display !== "none";
+  document.getElementById(s2 ? "btn-confirm-import-plan" : "btn-parse-plan").click();
+}, true);
 
 // ----- Parse từ bảng import thành các lô -----
 let parsedPlan = [];
@@ -430,37 +452,58 @@ document.getElementById("btn-parse-plan").addEventListener("click", () => {
   parsedPlan = shipments;
   parsedPlan.forEach(ns => { ns.period = monthFromDate(ns.stuffingDate || ns.etd); });
   renderImportPreview();
-  document.getElementById("import-summary").textContent =
-    `${shipments.length} lô · ${shipments.filter(s=>s.matched).length} trùng · ${shipments.filter(s=>!s.matched).length} mới`;
+  const known = new Set(allCustomers.map(c => normName(c.name)));
+  const unl = new Set(); shipments.forEach(ns => ns.orders.forEach(o => { if (o.customer && !known.has(normName(o.customer))) unl.add(normName(o.customer)); }));
+  const nDup = shipments.filter(s=>s.matched).length;
+  document.getElementById("import-summary").innerHTML =
+    `<span><i class="ti ti-package"></i><b>${shipments.length}</b> lô tách được</span>
+     <span><i class="ti ti-sparkles"></i><b>${shipments.length - nDup}</b> lô mới</span>
+     <span><i class="ti ti-copy"></i><b>${nDup}</b> trùng lô đã có</span>
+     ${unl.size && allCustomers.length ? `<span class="w"><i class="ti ti-link-off"></i><b>${unl.size}</b> khách chưa có trong trang Khách hàng</span>` : ""}`;
   document.getElementById("import-step1").style.display = "none";
   document.getElementById("import-step2").style.display = "";
+  document.querySelector("#modal-import-plan .modal").scrollTop = 0;
 });
 
 function renderImportPreview() {
+  const known = new Set(allCustomers.map(c => normName(c.name)));
+  const esc = v => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;");
+  const dm = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d||""); return m ? `${m[3]}/${m[2]}` : (d || "—"); };
+  const my = v => { const m = /^(\d{4})-(\d{2})$/.exec(v||""); return m ? `${m[2]}/${m[1]}` : "—"; };
   document.getElementById("import-preview-tbody").innerHTML = parsedPlan.map((ns,i) => {
     const m = !!ns.matched;
-    const sample = ns.orders.slice(0,2).map(o=>o.items).filter(Boolean).join(", ");
-    const custs = [...new Set(ns.orders.map(o=>o.customer).filter(Boolean))].join(", ");
-    return `<tr style="background:${m?'var(--amber-bg)':''}">
-      <td style="text-align:center">${m?"⚠️":"🆕"}</td>
-      <td><b>${fullPort(ns.pod)}</b><br><span style="font-size:11px;color:var(--text-muted)">ETD ${ns.etd||"—"} · Đóng ${ns.stuffingDate||"—"}</span></td>
-      <td><input type="month" value="${ns.period||""}" onchange="setImportPeriod(${i},this.value)" style="font-size:12px;padding:3px 6px;border:0.5px solid var(--border-md);border-radius:6px;background:var(--bg-card);color:var(--text)"></td>
-      <td><span class="badge badge-blue" style="font-size:11px">${ns.container||"?"}</span></td>
+    const items = ns.orders.map(o=>o.items).filter(Boolean);
+    const sample = items.slice(0,2).map(esc).join(", ") + (items.length > 2 ? ` <b class="u4-more">+${items.length-2}</b>` : "");
+    const custList = [...new Set(ns.orders.map(o=>o.customer).filter(Boolean))];
+    const unl = allCustomers.length && custList.some(c => !known.has(normName(c)));
+    const act = (v, lb) => `<button type="button" aria-pressed="${ns.action===v}" onclick="setImportAction(${i},'${v}')">${lb}</button>`;
+    const mt = ns.matched;
+    const mtName = mt ? (mt.invoiceNo || `Lô ${fullPort(mt.port)} ${mt.container||""} ${dm(mt.stuffingDate)} (chưa có INV)`) : "";
+    return `<tr class="${m ? "dup" : ""}${ns.action === "skip" ? " skip" : ""}">
+      <td>${m ? `<span class="u4-bd dup"><i class="ti ti-copy"></i> Trùng</span>` : `<span class="u4-bd new"><i class="ti ti-sparkles"></i> Mới</span>`}</td>
+      <td><b>${esc(fullPort(ns.pod))}</b><small>Đóng ${dm(ns.stuffingDate)} · ETD ${dm(ns.etd)}</small></td>
+      <td><span class="u4-wmon"><button type="button" aria-label="Tháng trước" onclick="shiftImportPeriod(${i},-1)"><i class="ti ti-chevron-left"></i></button><span>${my(ns.period)}</span><button type="button" aria-label="Tháng sau" onclick="shiftImportPeriod(${i},1)"><i class="ti ti-chevron-right"></i></button></span></td>
+      <td><span class="u4-qc">${esc(ns.container||"?")}</span></td>
       <td>${ns.orders.length}</td>
-      <td style="font-size:11px;color:${m?'var(--amber-text)':'var(--green-text)'}">${m?"Có":"Mới"}</td>
-      <td>${m
-        ? `<select style="font-size:12px;padding:3px 6px;border:0.5px solid var(--border-md);border-radius:6px;background:var(--bg-card)" onchange="setImportAction(${i},this.value)">
-             <option value="overwrite" ${ns.action==="overwrite"?"selected":""}>Ghi đè lô cũ</option>
-             <option value="create" ${ns.action==="create"?"selected":""}>Ghi mới (tách riêng)</option>
-             <option value="skip" ${ns.action==="skip"?"selected":""}>Bỏ qua</option>
-           </select>`
-        : `<span style="font-size:11px;color:var(--green-text)">Tạo mới</span>`}</td>
-      <td style="font-size:11px;color:var(--text-muted)">${sample}${ns.orders.length>2?"...":""}</td>
-      <td style="font-size:12px">${custs}</td>
+      <td>${sample || "—"}</td>
+      <td>${custList.map(esc).join(", ")}${unl ? `<span class="u4-unl"><i class="ti ti-link-off"></i> Chưa liên kết khách hàng</span>` : ""}</td>
+      <td>${m ? `<span class="u4-seg">${act("overwrite","Ghi đè lô cũ")}${act("create","Tách riêng")}${act("skip","Bỏ qua")}</span><small class="u4-match">Trùng mã hàng với: ${esc(mtName)}</small>`
+              : `<span class="u4-new">Tạo lô mới</span>`}</td>
     </tr>`;
   }).join("");
+  const nC = parsedPlan.filter(x=>x.action==="create").length, nO = parsedPlan.filter(x=>x.action==="overwrite" && x.matched).length;
+  const lb = document.getElementById("import-save-lb");
+  if (lb) lb.textContent = `Lưu: tạo ${nC}` + (nO ? ` · ghi đè ${nO}` : "");
 }
-window.setImportAction = (i,v) => { parsedPlan[i].action = v; };
+window.shiftImportPeriod = (i, d) => {
+  let v = parsedPlan[i].period;
+  if (!/^\d{4}-\d{2}$/.test(v||"")) { const t = new Date(); v = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}`; d = 0; }
+  let [y, m] = v.split("-").map(Number); m += d;
+  if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+  parsedPlan[i].period = `${y}-${String(m).padStart(2,"0")}`;
+  renderImportPreview();
+};
+window.setImportAction = (i,v) => { parsedPlan[i].action = v; renderImportPreview(); };
 window.setImportPeriod = (i,v) => { parsedPlan[i].period = v; };
 
 document.getElementById("btn-confirm-import-plan").addEventListener("click", async () => {
@@ -950,11 +993,39 @@ window.ckToggle = async function(shipId, stepId, state, skippable) {
 };
 
 // ====== SỬA ĐƠN HÀNG BẰNG HANDSONTABLE ======
+// 4.0: dòng tổng dưới bảng Chỉnh sửa đơn hàng + Ctrl+S lưu
+let editChanged = new Set();
+function renderEditTotals() {
+  const el = document.getElementById("edit-orders-total");
+  if (!el || !editHot) return;
+  const rows = editHot.getSourceData().filter(r => String(r.items ?? "").trim() || String(r.customer ?? "").trim());
+  const sum = k => rows.reduce((a, r) => a + (parseFloat(r[k]) || 0), 0);
+  const money = rows.reduce((a, r) => a + (parseFloat(r.qty) || 0) * (parseFloat(r.unitPrice) || 0), 0);
+  const f = (n, d = 2) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString("en-US");
+  el.innerHTML = `<b>Tổng ${rows.length} đơn</b><span>Tiền GC <b>${f(money)}</b> USD</span><span>PCS <b>${f(sum("qty"),0)}</b></span><span>CTNs <b>${f(sum("ctns"),0)}</b></span><span>Kgs <b>${f(sum("kgTotal"))}</b></span><span>CBM <b>${f(sum("cbm"),3)}</b></span>`;
+}
+document.addEventListener("keydown", e => {
+  if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return;
+  if (!document.getElementById("modal-edit-orders").classList.contains("open")) return;
+  e.preventDefault(); e.stopPropagation();
+  if (editHot && editHot.getActiveEditor && editHot.getActiveEditor()?.isOpened?.()) editHot.getActiveEditor().finishEditing();
+  document.getElementById("btn-save-edit-orders").click();
+}, true);
 window.openEditOrders = function(shipId) {
   editShipId = shipId;
   const s = allShipments.find(x=>x.id===shipId);
   if (!s) return;
-  document.getElementById("edit-orders-title").textContent = `Chỉnh sửa: ${fullPort(s.port)} (${s.container||"?"})`;
+  document.getElementById("edit-orders-title").textContent = "Chỉnh sửa đơn hàng";
+  const eoCust = [...new Set((s.orders||[]).map(o=>o.customer).filter(Boolean))].join(", ");
+  document.getElementById("edit-orders-sub").textContent = [eoCust, fullPort(s.port), s.container||"?", s.invoiceNo ? "INV " + s.invoiceNo : ""].filter(Boolean).join(" · ");
+  const pr0 = perms();
+  const allowCols = pr0.editCols === "all" ? null : (Array.isArray(pr0.editCols) ? pr0.editCols : []);
+  document.getElementById("edit-orders-role").innerHTML = allowCols === null
+    ? `<i class="ti ti-lock-open"></i> Sửa được tất cả cột (trừ cột tự tính).`
+    : allowCols.length
+      ? `<i class="ti ti-lock"></i> Vai trò của bạn chỉ sửa được: <b>${EDIT_COLS.filter(c => allowCols.includes(c.data)).map(c => c.title).join(", ")}</b>. Cột khác đã khóa.`
+      : `<i class="ti ti-lock"></i> Vai trò của bạn chỉ được xem, mọi cột đã khóa.`;
+  editChanged = new Set();
   openModal("modal-edit-orders");
 
   setTimeout(() => {
@@ -964,10 +1035,11 @@ window.openEditOrders = function(shipId) {
     while (data.length < 5) data.push({});
     editHot = new Handsontable(cont, {
       data,
-      columns: EDIT_COLS,
+      columns: EDIT_COLS.map(c => ({ ...c, width: Math.round(c.width * 1.12) })),
       colHeaders: EDIT_COLS.map(c=>c.title),
       rowHeaders: true,
       height: 440,
+      rowHeights: 26,
       width: "100%",
       stretchH: "none",
       minSpareRows: 3,
@@ -977,6 +1049,7 @@ window.openEditOrders = function(shipId) {
       cells: (row, col) => {
         const cp = EDIT_COLS[col];
         if (cp && cp.readOnly) return { className: "ht-readonly-cell", readOnly: true };
+        if (cp && editChanged.has(row + "|" + cp.data)) return { className: "u4-chg" };
         // Khóa cột theo vai trò: admin (editCols="all") sửa hết; vai trò khác chỉ sửa cột được phép
         const pr = perms();
         if (pr.editCols !== "all") {
@@ -988,10 +1061,15 @@ window.openEditOrders = function(shipId) {
       afterChange: (changes, source) => {
         if (source === "loadData" || !changes) return;
         const d = editHot.getSourceData();
-        changes.forEach(([r]) => { if (d[r]) computeRow(d[r]); });
+        changes.forEach(([r, prop, ov, nv]) => { if (d[r]) computeRow(d[r]); if (String(ov ?? "") !== String(nv ?? "")) editChanged.add(r + "|" + prop); });
         editHot.render();
-      }
+        renderEditTotals();
+      },
+      afterCreateRow: () => renderEditTotals(),
+      afterRemoveRow: () => renderEditTotals(),
     });
+    editHot.updateSettings({ height: Math.min(440, 34 + 26 * editHot.countRows()) });
+    renderEditTotals();
   }, 50);
 };
 
@@ -1023,52 +1101,77 @@ document.getElementById("btn-save-edit-orders").addEventListener("click", async 
 window.openEditShipment = function(id) {
   const s = allShipments.find(x=>x.id===id);
   if (!s) return;
+  const esCust = [...new Set((s.orders||[]).map(o => (o.customer||"").trim()).filter(Boolean))].join(", ");
+  const esSub = document.getElementById("edit-shipment-sub");
+  if (esSub) esSub.textContent = [esCust, s.port, s.invoiceNo ? "INV " + s.invoiceNo : ""].filter(Boolean).join(" · ");
+  const esAir = /AIR/i.test(s.container||"");
   document.getElementById("edit-shipment-body").innerHTML = `
     <form id="form-edit-ship">
-      <div class="form-row">
-        <div class="form-group"><label class="form-label">Ngày đóng hàng</label><input type="date" class="form-input" id="es-stuffing" value="${s.stuffingDate||""}"></div>
-        <div class="form-group"><label class="form-label">ETD (Ngày tàu đi) *</label><input type="date" class="form-input" id="es-etd" value="${s.etd||""}" required></div>
+      <div class="u4-sec"><h3><i class="ti ti-calendar-event"></i> Lịch trình</h3>
+        <div class="u4-g2">
+          <div class="form-group"><label class="form-label" for="es-stuffing">Ngày đóng hàng</label><input type="date" class="form-input" id="es-stuffing" value="${s.stuffingDate||""}"></div>
+          <div class="form-group"><label class="form-label" for="es-etd">ETD (tàu đi) <b class="rq">*</b></label><input type="date" class="form-input" id="es-etd" value="${s.etd||""}" required></div>
+        </div>
+        <div class="u4-g3">
+          <div class="form-group"><label class="form-label" for="es-cycut">Ngày cắt máng</label><input type="date" class="form-input" id="es-cycut" value="${s.cyCut||""}"></div>
+          <div class="form-group"><label class="form-label" for="es-cycut-time">Giờ cắt máng</label><input type="time" class="form-input" id="es-cycut-time" value="${s.cyCutTime||""}"></div>
+          <div class="form-group"><label class="form-label" for="es-eta">ETA (tàu đến)</label><input type="date" class="form-input" id="es-eta" value="${s.eta||""}"></div>
+        </div>
       </div>
-      <div class="form-row">
-        <div class="form-group"><label class="form-label">Cảng (POD)</label><input class="form-input" id="es-port" value="${s.port||""}"></div>
-        <div class="form-group"><label class="form-label">Phương thức vận chuyển</label><input class="form-input" id="es-container" value="${s.container||""}" placeholder="20F*1, 40HC*2, AIR, LCL, KNQ..." oninput="window._refreshFclLock&&window._refreshFclLock()"></div>
+      <div class="u4-sec"><h3><i class="ti ti-ship"></i> Vận chuyển</h3>
+        <div class="u4-g2">
+          <div class="form-group"><label class="form-label" for="es-port">Cảng đến (POD)</label><input class="form-input" id="es-port" value="${s.port||""}"></div>
+          <div class="form-group"><label class="form-label" for="es-container">Phương thức vận chuyển</label><input class="form-input" id="es-container" value="${s.container||""}" placeholder="20F*1, 40HC*2, AIR, LCL, KNQ..." oninput="window._refreshFclLock&&window._refreshFclLock()">
+            <div class="u4-qk" id="es-qk">${["20F*1","40F*1","40HC*1","LCL","AIR","KNQ"].map(v=>`<button type="button" data-v="${v}">${v}</button>`).join("")}</div></div>
+        </div>
+        <div class="u4-g2">
+          <div class="form-group"><label class="form-label" for="es-vessel">Tên tàu / Hãng bay</label><input class="form-input" id="es-vessel" value="${s.vessel||""}"></div>
+          <div class="form-group"><label class="form-label" for="es-booking" id="es-booking-lb">${esAir ? "Số AWB" : "Số Booking"}</label><input class="form-input" id="es-booking" value="${s.booking||""}" placeholder="SITSGYKW506862"></div>
+        </div>
       </div>
-      <div class="form-row">
-        <div class="form-group"><label class="form-label">Tên tàu / Hãng bay</label><input class="form-input" id="es-vessel" value="${s.vessel||""}"></div>
-        <div class="form-group"><label class="form-label">ETA (Ngày tàu đến)</label><input type="date" class="form-input" id="es-eta" value="${s.eta||""}"></div>
-      </div>
-      <div class="form-row">
-        <div class="form-group"><label class="form-label">Ngày cắt máng (Cut off)</label><input type="date" class="form-input" id="es-cycut" value="${s.cyCut||""}"></div>
-        <div class="form-group"><label class="form-label">Giờ cắt máng</label><input type="time" class="form-input" id="es-cycut-time" value="${s.cyCutTime||""}"></div>
-      </div>
-      <div class="form-row">
-        <div class="form-group"><label class="form-label">Số Booking</label><input class="form-input" id="es-booking" value="${s.booking||""}" placeholder="SITSGYKW506862"></div>
-        <div class="form-group"></div>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Danh sách Container</label>
+      <div class="u4-sec"><h3><i class="ti ti-container"></i> Container <small id="es-cont-cnt"></small></h3>
+        <div id="es-cont-note" class="u4-lock" style="display:none"><i class="ti ti-lock"></i> Phương thức này không dùng container, danh sách đã khóa.</div>
         <div id="es-cont-list"></div>
-        <button type="button" class="btn btn-sm" id="es-add-cont" style="margin-top:6px"><i class="ti ti-plus"></i> Thêm container</button>
-        <div id="es-cont-note" style="display:none;font-size:12px;color:var(--text-muted);margin-top:6px"><i class="ti ti-lock"></i> Phương thức này không dùng container — danh sách đã khóa.</div>
+        <button type="button" class="btn btn-sm" id="es-add-cont" style="margin:0 0 12px"><i class="ti ti-plus"></i> Thêm container</button>
       </div>
-      <div class="form-group">
-        <label class="form-label">Lô hàng thuộc tháng (MM/YYYY)</label>
-        <input type="month" class="form-input" id="es-period" value="${s.period||""}">
-      </div>
-      <div class="form-row">
-        <div class="form-group"><label class="form-label">Số hóa đơn (Invoice No.)</label><input class="form-input" id="es-invoice" value="${s.invoiceNo||""}" placeholder="862/26 -NPT"></div>
-        <div class="form-group"><label class="form-label">Ngày hóa đơn</label><input type="date" class="form-input" id="es-invdate" value="${s.invoiceDate||""}"></div>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Số TKHQ (Tờ khai hải quan)</label>
-        <input class="form-input" id="es-tkhq" value="${s.tkhq||""}" placeholder="VD: 308730154260" maxlength="12" inputmode="numeric">
-        <div class="field-hint" id="es-tkhq-hint"></div>
+      <div class="u4-sec"><h3><i class="ti ti-file-invoice"></i> Hóa đơn và tờ khai</h3>
+        <div class="u4-r25">
+          <div class="form-group"><label class="form-label" for="es-period">Lô thuộc tháng</label>
+            <div class="u4-mon"><button type="button" id="es-period-prev" aria-label="Tháng trước"><i class="ti ti-chevron-left"></i></button><input type="month" class="form-input" id="es-period" value="${s.period||""}"><button type="button" id="es-period-next" aria-label="Tháng sau"><i class="ti ti-chevron-right"></i></button></div></div>
+          <div class="form-group"><label class="form-label" for="es-tkhq">Số TKHQ (tờ khai hải quan)</label>
+            <input class="form-input" id="es-tkhq" value="${s.tkhq||""}" placeholder="VD: 308730154260" maxlength="12" inputmode="numeric">
+            <div class="field-hint" id="es-tkhq-hint"></div></div>
+        </div>
+        <div class="u4-r25">
+          <div class="form-group"><label class="form-label" for="es-invoice">Số hóa đơn (Invoice No.)</label><input class="form-input" id="es-invoice" value="${s.invoiceNo||""}" placeholder="862/26 -NPT"></div>
+          <div class="form-group"><label class="form-label" for="es-invdate">Ngày hóa đơn</label><input type="date" class="form-input" id="es-invdate" value="${s.invoiceDate||""}"></div>
+        </div>
       </div>
       <div class="form-footer">
+        <span class="u4-kb">Ctrl+Enter: Lưu · Esc: Đóng</span>
         <button type="button" class="btn" onclick="closeModalById('modal-edit-shipment')">Hủy</button>
         <button type="submit" class="btn btn-primary"><i class="ti ti-check"></i> Lưu</button>
       </div>
     </form>`;
+  // 4.0: nút nhanh phương thức, đổi nhãn Booking ↔ AWB, ‹ › tháng
+  const esCtEl = document.getElementById("es-container");
+  const esBkLb = () => { document.getElementById("es-booking-lb").textContent = /AIR/i.test(esCtEl.value) ? "Số AWB" : "Số Booking"; };
+  esCtEl.addEventListener("input", esBkLb);
+  document.getElementById("es-qk").addEventListener("click", e => {
+    const b = e.target.closest("button[data-v]"); if (!b) return;
+    esCtEl.value = b.dataset.v; esCtEl.dispatchEvent(new Event("input", { bubbles:true })); esCtEl.focus();
+  });
+  const esPer = document.getElementById("es-period");
+  const esShiftPer = d => {
+    let v = esPer.value;
+    if (!/^\d{4}-\d{2}$/.test(v)) { const t = new Date(); v = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}`; d = 0; }
+    let [y, m] = v.split("-").map(Number); m += d;
+    if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+    esPer.value = `${y}-${String(m).padStart(2,"0")}`;
+    esPer.dispatchEvent(new Event("input", { bubbles:true })); esPer.dispatchEvent(new Event("change", { bubbles:true }));
+  };
+  document.getElementById("es-period-prev").addEventListener("click", () => esShiftPer(-1));
+  document.getElementById("es-period-next").addEventListener("click", () => esShiftPer(1));
   document.getElementById("form-edit-ship").addEventListener("submit", async e => {
     e.preventDefault();
     if (!await uiConfirm("Lưu các thay đổi của lô hàng này?", { title: "Lưu thay đổi?", icon: "device-floppy", tone: "blue", okText: "Lưu" })) return;
@@ -1165,7 +1268,7 @@ window.openEditShipment = function(id) {
     contListEl.querySelectorAll("input,select,button").forEach(el => { el.disabled = !fcl; });
     addContBtn.disabled = !fcl;
     addContBtn.style.opacity = fcl ? "1" : "0.45";
-    if (contNoteEl) contNoteEl.style.display = fcl ? "none" : "block";
+    if (contNoteEl) contNoteEl.style.display = fcl ? "none" : "flex";
     if (fcl) refreshGwState();
   };
   // Dải kiểm tra khớp tổng lô (chỉ hiện khi từ 2 cont)
@@ -1175,11 +1278,13 @@ window.openEditShipment = function(id) {
     if (!bar) {
       bar = document.createElement("div");
       bar.id = "es-cont-sum";
-      bar.style.cssText = "font-size:11.5px;border-radius:var(--radius-md);padding:7px 10px;margin-top:2px";
+
       contListEl.parentNode.insertBefore(bar, contListEl.nextSibling);
     }
     // Đánh số CONT 1, CONT 2... và bật/tắt tầng chi tiết
     const multi = rows.length >= 2;
+    const cntEl = document.getElementById("es-cont-cnt");
+    if (cntEl) cntEl.textContent = rows.length ? `${rows.length} cont` : "";
     rows.forEach((r,i) => {
       const b = r.querySelector(".ec-badge");
       if (b) b.textContent = multi ? `CONT ${i+1}` : "CONT";
@@ -1199,53 +1304,38 @@ window.openEditShipment = function(id) {
     if (r2(sGw)   !== r2(tGw))   bad.push(`G.W <b>${r2(sGw).toLocaleString()}</b>/${r2(tGw).toLocaleString()}`);
     if (r2(sCbm)  !== r2(tCbm))  bad.push(`CBM <b>${r2(sCbm).toLocaleString()}</b>/${r2(tCbm).toLocaleString()}`);
     if (bad.length) {
-      bar.style.background = "var(--red-bg)";
-      bar.style.color = "var(--red-text)";
-      bar.style.border = "0.5px solid var(--red-border, var(--red-text))";
+      bar.style.background = "var(--todaybg)";
+      bar.style.color = "var(--today)";
       bar.innerHTML = `⚠ Lệch so với tổng lô: ${bad.join(" · ")} — Kiểm tra lại trước khi lưu.`;
     } else {
-      bar.style.background = "var(--green-bg)";
-      bar.style.color = "var(--green-text)";
-      bar.style.border = "0.5px solid var(--green-border, var(--green-text))";
+      bar.style.background = "var(--soft)";
+      bar.style.color = "var(--pri)";
       bar.innerHTML = `✓ Đã khớp tổng lô: ${r2(tCtns).toLocaleString()} ctns · ${r2(tGw).toLocaleString()} G.W · ${r2(tCbm).toLocaleString()} CBM`;
     }
   };
 
-  const CONT_GRID_COLS = "48px 68px 136px 136px 68px 32px";
   function addContRow(c = {}) {
     const row = document.createElement("div");
     row.className = "es-cont-row";
-    row.style.cssText = "border:0.5px solid var(--border-md);border-radius:var(--radius-md);padding:8px;margin-bottom:7px;background:var(--bg-card)";
+    const f = (cls, lb, v, extra="") => `<div><label>${lb}</label><input class="form-input ${cls}" ${extra} value="${v ?? ""}"></div>`;
     row.innerHTML = `
-      <div style="display:grid;grid-template-columns:${CONT_GRID_COLS};gap:6px;align-items:end;margin-bottom:7px">
-        <span class="ec-badge" style="font-size:9.5px;font-weight:700;color:var(--green-text);background:var(--green-bg);border-radius:5px;display:flex;align-items:center;justify-content:center;height:32px;overflow:hidden;white-space:nowrap;padding:0 2px">CONT</span>
-        <div>
-          <div style="font-size:10.5px;color:var(--blue-text);margin-bottom:2px;white-space:nowrap">Loại cont</div>
-          <select class="form-select ec-type" style="width:100%;font-size:10.5px;padding:0 4px;height:32px">
+      <div class="ec-r1">
+        <span class="ec-badge">CONT</span>
+        <div><label>Loại</label><select class="form-select ec-type">
             ${["20GP","40DC","40HC"].map(t=>`<option value="${t}" ${c.type===t?"selected":""}>${t}</option>`).join("")}
-          </select>
-        </div>
-        <div>
-          <div style="font-size:10.5px;color:var(--blue-text);margin-bottom:2px;white-space:nowrap">Số Cont</div>
-          <input class="form-input ec-no" value="${c.no||""}" style="width:100%;padding:0 6px;height:32px;font-size:12.5px">
-        </div>
-        <div>
-          <div style="font-size:10.5px;color:var(--blue-text);margin-bottom:2px;white-space:nowrap">Số Seal</div>
-          <input class="form-input ec-seal" value="${c.seal||""}" style="width:100%;padding:0 6px;height:32px;font-size:12.5px">
-        </div>
-        <div>
-          <div style="font-size:10.5px;color:var(--blue-text);margin-bottom:2px;white-space:nowrap">Tare cont</div>
-          <input class="form-input ec-tare" type="number" step="any" value="${c.tare||""}" style="width:100%;padding:0 6px;height:32px;font-size:12.5px" title="Trọng lượng vỏ container (kg) — luôn cần nhập để xuất VGM đúng, kể cả lô chỉ có 1 container">
-        </div>
-        <button type="button" class="btn btn-sm btn-danger ec-del" style="height:32px;width:32px;padding:0;display:flex;align-items:center;justify-content:center" title="Xóa container này"><i class="ti ti-trash" style="font-size:14px"></i></button>
+          </select></div>
+        ${f("ec-no","Số cont",c.no||"")}
+        ${f("ec-seal","Số seal",c.seal||"")}
+        <div><label title="Trọng lượng vỏ container (kg), luôn cần nhập để xuất VGM đúng, kể cả lô chỉ có 1 container">Tare cont <i class="ti ti-info-circle"></i></label><input class="form-input ec-tare" type="number" step="any" value="${c.tare||""}" title="Trọng lượng vỏ container (kg) — luôn cần nhập để xuất VGM đúng, kể cả lô chỉ có 1 container"></div>
+        <button type="button" class="ec-del" title="Xóa container này" aria-label="Xóa container này"><i class="ti ti-trash"></i></button>
       </div>
-      <div class="field-hint ec-hint" style="padding-left:128px;margin:-3px 0 6px"></div>
-      <div class="ec-detail" style="display:none;grid-template-columns:${CONT_GRID_COLS};gap:6px">
+      <div class="field-hint ec-hint"></div>
+      <div class="ec-detail" style="display:none">
         <span></span>
-        <div><div style="font-size:10.5px;color:var(--blue-text);margin-bottom:2px;white-space:nowrap">Số Thùng</div><input class="form-input ec-ctns" type="number" step="any" value="${c.ctns||""}" style="width:100%;padding:0 6px;height:32px;font-size:12.5px" title="Số carton đóng trong cont này"></div>
-        <div><div style="font-size:10.5px;color:var(--blue-text);margin-bottom:2px;white-space:nowrap">N.W</div><input class="form-input ec-nw" type="number" step="any" value="${c.nw||""}" style="width:100%;padding:0 6px;height:32px;font-size:12.5px" title="Net weight cont này"></div>
-        <div><div style="font-size:10.5px;color:var(--blue-text);margin-bottom:2px;white-space:nowrap">G.W</div><input class="form-input ec-gw" type="number" step="any" value="${c.gw||""}" style="width:100%;padding:0 6px;height:32px;font-size:12.5px" title="Gross weight cont này"></div>
-        <div><div style="font-size:10.5px;color:var(--blue-text);margin-bottom:2px;white-space:nowrap">CBM</div><input class="form-input ec-cbm" type="number" step="any" value="${c.cbm||""}" style="width:100%;padding:0 6px;height:32px;font-size:12.5px" title="Thể tích cont này"></div>
+        ${f("ec-ctns","Số thùng",c.ctns||"",'type="number" step="any" title="Số carton đóng trong cont này"')}
+        ${f("ec-nw","N.W",c.nw||"",'type="number" step="any" title="Net weight cont này"')}
+        ${f("ec-gw","G.W",c.gw||"",'type="number" step="any" title="Gross weight cont này"')}
+        ${f("ec-cbm","CBM",c.cbm||"",'type="number" step="any" title="Thể tích cont này"')}
         <span></span>
       </div>`;
     // 3.2b: số cont — rời ô thì tự viết hoa, bỏ khoảng trắng/gạch; sai quy tắc báo đỏ ngay dưới ô
@@ -1631,6 +1721,8 @@ document.getElementById("filter-customer").addEventListener("change", renderList
 document.getElementById("filter-invoice").addEventListener("input", renderList);
 
 // ====== GÁN LC ======
+const lcFull = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v||""); return m ? `${m[3]}/${m[2]}/${m[1]}` : "—"; };
+const lcEsc = v => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 window.openAssignLC = async function(shipId) {
   const s = allShipments.find(x=>x.id===shipId);
   if (!s) return;
@@ -1649,52 +1741,64 @@ window.openAssignLC = async function(shipId) {
   const custs = [...new Set((s.orders||[]).map(o=>o.customer).filter(Boolean))];
   const lcKey = custs.map(c=>LC_MAP[c]).find(Boolean);
 
+  const alSub = document.getElementById("assign-lc-sub");
+  if (alSub) alSub.textContent = [custs.join(", "), s.port, s.container, s.invoiceNo ? "INV " + s.invoiceNo : ""].filter(Boolean).join(" · ");
+  const alEmpty = (ic, html) => `<div class="u4-empty"><i class="ti ti-${ic}"></i>${html}</div>
+    <div class="u4-foot"><button class="btn" onclick="closeModalById('modal-assign-lc')">Đóng</button></div>`;
   let body;
   if (!lcKey) {
-    body = `<div style="font-size:13px;color:var(--text-muted);padding:8px 0">
-      Lô này không thuộc khách hàng dùng LC (${lcCustomers.map(x=>x.key===x.linkedCustomer?x.key:`${x.key}/${x.linkedCustomer}`).join(", ")}).
-    </div>
-    <div class="form-footer"><button class="btn" onclick="closeModalById('modal-assign-lc')">Đóng</button></div>`;
+    body = alEmpty("credit-card-off", `Lô này không thuộc khách hàng dùng LC<br><small>${lcEsc(lcCustomers.map(x=>x.key===x.linkedCustomer?x.key:`${x.key}/${x.linkedCustomer}`).join(", "))}</small>`);
   } else {
     const relevant = lcList.filter(x=>x.lcKey===lcKey).sort((a,b)=>(b.issueDate||"").localeCompare(a.issueDate||""));
     if (!relevant.length) {
-      body = `<div style="font-size:13px;color:var(--text-muted);padding:8px 0">
-        Khách <b>${lcKey}</b> chưa có LC nào. Vào trang LC để tạo trước.
-      </div>
-      <div class="form-footer"><button class="btn" onclick="closeModalById('modal-assign-lc')">Đóng</button></div>`;
+      body = alEmpty("credit-card", `Khách <b>${lcEsc(lcKey)}</b> chưa có LC nào.<br><small>Vào trang LC để tạo trước.</small>`);
     } else {
+      // Còn lại của LC: cùng cách tính với trang LC (gốc + amend − INV tự động − INV nhập tay)
+      const lcDef = lcCustomers.find(x => x.key === lcKey);
+      const lcRemain = lc => {
+        let total = parseFloat(lc.amount)||0, expiry = lc.expiry, shipDate = lc.shipDate;
+        (lc.amendments||[]).forEach(a => { total += parseFloat(a.addAmount)||0; if (a.expiry) expiry = a.expiry; if (a.shipDate) shipDate = a.shipDate; });
+        const auto = allShipments.filter(x => {
+          const ex = (x.checklist||{})[8]==="done" || (x.checklist||{})[8]==="skip";
+          return ex && lcDef && (x.orders||[]).some(o => o.customer === lcDef.linkedCustomer) && x.lcId === lc.id;
+        }).reduce((a,x) => a + (x.orders||[]).reduce((b,o)=>b+Math.round((parseFloat(o.qty)||0)*(parseFloat(o.unitPrice)||0)*100)/100, 0), 0);
+        const manual = (lc.manualInvoices||[]).reduce((a,v)=>a+(parseFloat(v.amount)||0), 0);
+        total = Math.round(total*100)/100;
+        return { total, remain: Math.round((total - auto - manual)*100)/100, expiry, shipDate };
+      };
+      const today0 = new Date(); today0.setHours(0,0,0,0);
+      const fmtN = n => (Math.round(n*100)/100).toLocaleString("en-US");
       const opts = relevant.map(lc => {
-        const checked = s.lcId === lc.id ? "checked" : "";
-        const statusTxt = lc.status==="active" ? "Đang hoạt động" : "Đã kết thúc";
-        return `<label style="display:flex;align-items:center;gap:8px;padding:10px;border:0.5px solid var(--border-md);border-radius:var(--radius-md);cursor:pointer;margin-bottom:6px">
-          <input type="radio" name="assign-lc" value="${lc.id}" ${checked}>
-          <div><div style="font-weight:500">${lc.name} <span style="font-size:11px;color:var(--text-muted)">(${statusTxt})</span></div>
-          <div style="font-size:11px;color:var(--text-muted)">Amount: ${(parseFloat(lc.amount)||0).toLocaleString()} USD · Hạn: ${formatDate(lc.expiry)||"—"}</div></div>
+        const r = lcRemain(lc);
+        const ended = lc.status !== "active" || (r.expiry && new Date(r.expiry) < today0);
+        const pct = r.total > 0 ? Math.max(0, Math.min(100, r.remain / r.total * 100)) : 0;
+        return `<label class="u4-rc">
+          <input type="radio" name="assign-lc" value="${lc.id}" ${s.lcId === lc.id ? "checked" : ""}>
+          <div><b>${lcEsc(lc.name)} <span class="u4-st2 ${ended?"e":"a"}">${ended ? "Đã kết thúc" : "Đang hoạt động"}</span></b>
+            <small>Còn lại <b>${fmtN(r.remain)}</b> / ${fmtN(r.total)} USD · Hạn LC ${lcFull(r.expiry)}${r.shipDate ? " · Hạn giao " + lcFull(r.shipDate) : ""}</small>
+            <div class="u4-rbar"><i style="width:${pct}%"></i></div></div>
         </label>`;
       }).join("");
-      body = `<div style="font-size:12px;color:var(--text-muted);margin-bottom:10px">Khách LC: <b>${lcKey}</b>. Chọn LC để gán lô này (số tiền INV sẽ trừ vào LC đó):</div>
-        ${(() => {
-          // Bảng kiểm điều kiện để INV được cộng vào LC
-          const exported = (s.checklist||{})[8]==="done" || (s.checklist||{})[8]==="skip";
-          const hasInv = !!s.invoiceNo, hasInvDate = !!s.invoiceDate;
-          const hasPrice = (s.orders||[]).length>0 && (s.orders||[]).every(o => parseFloat(o.unitPrice)>0);
-          const chk = (ok,label) => `<div style="font-size:12px;display:flex;align-items:center;gap:6px;color:${ok?'var(--green-text)':'var(--red-text)'}">
-            <i class="ti ti-${ok?'circle-check':'circle-x'}"></i> ${label}</div>`;
-          const allOk = exported && hasInv && hasInvDate && hasPrice;
-          return `<div style="background:${allOk?'var(--green-bg)':'var(--warn-soft)'};border-radius:var(--radius-md);padding:10px 12px;margin-bottom:12px">
-            <div style="font-size:11px;font-weight:500;margin-bottom:6px;color:var(--text-muted)">ĐIỀU KIỆN ĐỂ INV CỘNG VÀO LC:</div>
-            ${chk(exported,"Đã làm tờ khai Hải quan (bước 8)")}
-            ${chk(hasInv,"Có Số hóa đơn (Invoice No.)")}
-            ${chk(hasInvDate,"Có Ngày hóa đơn")}
-            ${chk(hasPrice,"Tất cả mã hàng có Giá gia công")}
-            ${allOk?'<div style="font-size:11px;color:var(--green-text);margin-top:6px">✓ Đủ điều kiện — INV sẽ tự cộng vào LC</div>':'<div style="font-size:11px;color:var(--amber-text);margin-top:6px">⚠ Còn thiếu — vẫn gán được nhưng INV chưa cộng vào LC</div>'}
-          </div>`;
-        })()}
+      const exported = (s.checklist||{})[8]==="done" || (s.checklist||{})[8]==="skip";
+      const hasInv = !!s.invoiceNo, hasInvDate = !!s.invoiceDate;
+      const hasPrice = (s.orders||[]).length>0 && (s.orders||[]).every(o => parseFloat(o.unitPrice)>0);
+      const conds = [
+        [exported, "Đã làm tờ khai hải quan (bước 8)", `<a onclick="closeModalById('modal-assign-lc');openShipmentPopup('${shipId}')">Tick bước 8 →</a>`],
+        [hasInv, "Có số hóa đơn (Invoice No.)", `<a onclick="closeModalById('modal-assign-lc');openEditShipment('${shipId}')">Sửa lô →</a>`],
+        [hasInvDate, "Có ngày hóa đơn", `<a onclick="closeModalById('modal-assign-lc');openEditShipment('${shipId}')">Sửa lô →</a>`],
+        [hasPrice, "Tất cả mã hàng có giá gia công", `<a onclick="closeModalById('modal-assign-lc');openEditOrders('${shipId}')">Nhập giá →</a>`],
+      ];
+      const nOk = conds.filter(c => c[0]).length, allOk = nOk === conds.length;
+      body = `<p class="u4-help">Khách LC: <b>${lcEsc(lcKey)}</b>. Chọn LC để gán lô này, tiền INV sẽ trừ vào LC đó.</p>
+        <div class="u4-cond${allOk?" ok":""}"><h4>Điều kiện để INV cộng vào LC (${nOk}/${conds.length})</h4>
+          ${conds.map(([ok,lb,lk]) => `<div><i class="ti ti-${ok?"circle-check y":"circle-x n"}"></i> ${lb}${ok?"":lk}</div>`).join("")}
+          <p>${allOk ? "Đủ điều kiện, INV sẽ tự cộng vào LC." : "Còn thiếu: vẫn gán được, INV tự cộng vào LC khi bổ sung đủ."}</p>
+        </div>
         ${opts}
-        <label style="display:flex;align-items:center;gap:8px;padding:8px;cursor:pointer;color:var(--text-muted)">
-          <input type="radio" name="assign-lc" value="" ${!s.lcId?"checked":""}> Không gán LC
-        </label>
-        <div class="form-footer">
+        <label class="u4-rc"><input type="radio" name="assign-lc" value="" ${!s.lcId?"checked":""}>
+          <div><b>Không gán LC</b><small>Bỏ gán nếu lô đang gán nhầm</small></div></label>
+        <div class="u4-foot">
+          <span class="u4-kb">Ctrl+Enter: Lưu</span>
           <button class="btn" onclick="closeModalById('modal-assign-lc')">Hủy</button>
           <button class="btn btn-primary" onclick="saveAssignLC('${shipId}')"><i class="ti ti-check"></i> Lưu</button>
         </div>`;
@@ -1742,21 +1846,37 @@ window.openShipMark = function(shipId) {
   const s = allShipments.find(x=>x.id===shipId);
   if (!s) return;
   const safe = (s.shipMark||"").replace(/&/g,"&amp;").replace(/</g,"&lt;");
+  const smSub = document.getElementById("shipmark-sub");
+  if (smSub) smSub.textContent = [[...new Set((s.orders||[]).map(o=>o.customer).filter(Boolean))].join(", "), s.port, s.invoiceNo ? "INV " + s.invoiceNo : ""].filter(Boolean).join(" · ");
   document.getElementById("shipmark-body").innerHTML = `
-    <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">Gõ hoặc dán shipping mark cho lô này (giữ nguyên khoảng trắng như Excel). Bấm <b>Lưu</b> để lưu theo lô, <b>Copy</b> để chép cả khối.</div>
-    <textarea id="sm-text" spellcheck="false" style="width:100%;min-height:240px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.5;white-space:pre;padding:10px 12px;border:0.5px solid var(--border-md);border-radius:var(--radius-md);background:var(--bg-card)">${safe}</textarea>
-    <div class="form-footer" style="justify-content:space-between">
-      <button type="button" class="btn" id="sm-copy"><i class="ti ti-copy"></i> Copy</button>
-      <div style="display:flex;gap:8px">
-        <button type="button" class="btn" onclick="closeModalById('modal-shipmark')">Đóng</button>
-        <button type="button" class="btn btn-primary" id="sm-save"><i class="ti ti-device-floppy"></i> Lưu</button>
-      </div>
+    <p class="u4-help">Gõ hoặc dán shipping mark (giữ nguyên khoảng trắng như Excel). <b>Lưu</b> theo lô, <b>Copy</b> chép cả khối.</p>
+    <textarea id="sm-text" class="u4-sm" spellcheck="false" aria-label="Shipping mark">${safe}</textarea>
+    <div class="u4-smi"><span id="sm-count"></span><span>Tab chèn khoảng cách · Ctrl+Enter lưu</span></div>
+    <div class="u4-foot">
+      <div class="u4-left"><button type="button" class="btn" id="sm-copy"><i class="ti ti-copy"></i> <span>Copy</span></button></div>
+      <button type="button" class="btn" onclick="closeModalById('modal-shipmark')">Đóng</button>
+      <button type="button" class="btn btn-primary" id="sm-save"><i class="ti ti-device-floppy"></i> Lưu</button>
     </div>`;
+  const smTa = document.getElementById("sm-text");
+  const smCount = () => { const v = smTa.value; document.getElementById("sm-count").textContent = `${v ? v.split("\n").length : 0} dòng · ${v.length} ký tự`; };
+  smTa.addEventListener("input", smCount); smCount();
+  smTa.addEventListener("keydown", e => {
+    if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      const a = smTa.selectionStart, b = smTa.selectionEnd;
+      smTa.setRangeText("\t", a, b, "end");
+      smTa.dispatchEvent(new Event("input", { bubbles:true }));
+    }
+  });
   document.getElementById("sm-copy").addEventListener("click", () => {
     const ta = document.getElementById("sm-text");
     ta.select(); ta.setSelectionRange(0, ta.value.length);
     try { document.execCommand("copy"); } catch(e){}
     if (navigator.clipboard) navigator.clipboard.writeText(ta.value).catch(()=>{});
+    const btn = document.getElementById("sm-copy");
+    btn.classList.add("u4-done"); btn.querySelector("span").textContent = "Đã chép";
+    btn.querySelector("i").className = "ti ti-check";
+    clearTimeout(btn._t); btn._t = setTimeout(() => { btn.classList.remove("u4-done"); btn.querySelector("span").textContent = "Copy"; btn.querySelector("i").className = "ti ti-copy"; }, 1800);
     showToast("Đã copy shipping mark!");
   });
   document.getElementById("sm-save").addEventListener("click", async () => {

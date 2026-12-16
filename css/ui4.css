@@ -79,7 +79,7 @@ html.ui4 .tb-menu-item i { font-size:17px; color:var(--muted); }
 html.ui4 .tb-menu-item:focus-visible { outline-offset:-2px; }
 
 /* ---------- KHUNG: thanh trên ---------- */
-html.ui4 .topbar { height:var(--tbh); padding:0 14px 0 0; gap:10px; justify-content:flex-start; background:var(--surface); border-bottom:1px solid var(--line); z-index:100; }
+html.ui4 .topbar { height:var(--tbh); padding:0 14px 0 0; gap:10px; justify-content:flex-start; background:var(--surface); border-bottom:1px solid var(--line); z-index:190; }
 .u4-brand { width:var(--sw); flex:none; display:flex; align-items:center; gap:8px; height:100%; padding:0 8px 0 14px; border-right:1px solid var(--line); transition:width .2s; overflow:hidden; }
 .u4-logo { display:flex; align-items:center; gap:10px; min-width:0; flex:1; border:0; background:none; padding:0; color:inherit; text-align:left; cursor:pointer; text-decoration:none; }
 .u4-mark { width:32px; height:32px; border-radius:9px; background:var(--brand-logo); color:#fff; display:grid; place-items:center; font-weight:700; font-size:12px; letter-spacing:.02em; flex:none; }
@@ -710,8 +710,8 @@ html.ui4 .u4-tot b { font-weight:600; }
 /* Handsontable: viền mảnh, chữ 10.5px (Nhập kế hoạch) và 12px (Chỉnh sửa) */
 html.ui4 .ht-wrap { border:1px solid var(--line); border-radius:8px; overflow:hidden; }
 html.ui4 .u4-hot12 { border-radius:8px 8px 0 0; }
-html.ui4 .u4-hot105 .handsontable td, html.ui4 .u4-hot105 .handsontable th { font-size:10.5px; height:21px; line-height:20px; }
-html.ui4 .u4-hot12 .handsontable td, html.ui4 .u4-hot12 .handsontable th { font-size:12px; height:26px; line-height:25px; }
+html.ui4 .u4-hot105 .handsontable td, html.ui4 .u4-hot105 .handsontable th { font-size:10.5px; height:20px; line-height:19px; }
+html.ui4 .u4-hot12 .handsontable td, html.ui4 .u4-hot12 .handsontable th { font-size:12px; height:25px; line-height:24px; }
 html.ui4 .handsontable th { background:var(--band); color:var(--muted); font-weight:600; }
 html.ui4 .handsontable td { background:var(--surface); color:var(--ink); border-color:var(--track); }
 html.ui4 .handsontable td.ht-readonly-cell, html.ui4 .handsontable td.htDimmed { background:var(--band) !important; color:var(--muted); }

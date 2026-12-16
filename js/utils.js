@@ -1,3 +1,4 @@
+import { createSlide } from "./slideconfirm.js";
 // 3.2a: toast 3 kiểu — lỗi (bắt đầu "⚠"): nền đỏ, giữ 10 giây, có nút ×;
 // thành công (bắt đầu "Đã" / có "thành công"): nền xanh; còn lại: nền tối như cũ.
 // Bản điện thoại (mobile.html) giữ nguyên kiểu cũ.
@@ -165,12 +166,21 @@ export function uiDialog(opts = {}) {
             ${inp ? `<input class="form-input ui-dlg-input" value="${_escHtml(inp.value || "")}" placeholder="${_escHtml(inp.placeholder || "")}">` : ""}
           </div>
         </div>
-        <div class="ui-dlg-ft">${btns.map((b, i) =>
-          `<button type="button" class="btn ${b.cls || ""}" data-i="${i}">${b.icon ? `<i class="ti ti-${b.icon}"></i> ` : ""}${_escHtml(b.label)}</button>`).join("")}</div>
+        <div class="ui-dlg-ft${btns.some(b => b.slide) ? " has-slide" : ""}">${btns.map((b, i) => b.slide
+          ? `<span class="ui-dlg-slide" data-i="${i}"></span>`
+          : `<button type="button" class="btn ${b.cls || ""}" data-i="${i}">${b.icon ? `<i class="ti ti-${b.icon}"></i> ` : ""}${_escHtml(b.label)}</button>`).join("")}</div>
       </div>`;
     document.body.appendChild(wrap);
     const input = wrap.querySelector(".ui-dlg-input");
     const btnEls = [...wrap.querySelectorAll(".ui-dlg-ft .btn")];
+    // 4.0: nút "trượt để xác nhận" (thao tác xóa) thay cho nút bấm
+    const slideEls = [];
+    wrap.querySelectorAll(".ui-dlg-slide").forEach(ph => {
+      const i = +ph.dataset.i;
+      const sl = createSlide({ label: btns[i].label, doneText: btns[i].doneText || "Đã xác nhận", onDone: () => done(btns[i].value) });
+      ph.replaceWith(sl.el);
+      slideEls.push(sl.thumb);
+    });
     // Nút cần gõ đúng chữ mới bấm được (vd: GHI DE)
     const gated = btns.map((b, i) => b.needMatch ? btnEls[i] : null).filter(Boolean);
     const checkMatch = () => {
@@ -193,7 +203,7 @@ export function uiDialog(opts = {}) {
         if (b && !b.disabled) b.click();
       }
       else if (e.key === "Tab") {           // giữ Tab trong hộp thoại
-        const f = [input, ...btnEls].filter(x => x && !x.disabled);
+        const f = [input, ...btnEls, ...slideEls].filter(x => x && !x.disabled);
         const i = f.indexOf(document.activeElement);
         if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
         else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
@@ -216,7 +226,10 @@ export async function uiConfirm(message, o = {}) {
   const v = await uiDialog({
     title: o.title, message, html: o.html, icon: o.icon || (o.danger ? "trash" : "alert-triangle"),
     tone: o.tone || (o.danger ? "red" : "amber"),
-    buttons: [{ label: o.cancelText || "Hủy", value: false }, { label: o.okText || "Đồng ý", value: true, cls: o.danger ? "btn-red" : "btn-primary", icon: o.okIcon }],
+    // Thao tác xóa (danger): phải trượt hết thanh mới xác nhận
+    buttons: [{ label: o.cancelText || "Hủy", value: false }, o.danger
+      ? { slide: true, label: "Trượt để " + ((t => t.charAt(0).toLowerCase() + t.slice(1))(String(o.okText || "xác nhận"))), value: true }
+      : { label: o.okText || "Đồng ý", value: true, cls: "btn-primary", icon: o.okIcon }],
     focus: o.danger ? 0 : 1,
   });
   return v === true;

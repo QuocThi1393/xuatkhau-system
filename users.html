@@ -167,6 +167,7 @@ import { isAdmin, isLoggedIn, logout, onAuthChange, nickname, currentUser,
   from "./js/auth.js";
 import { showToast, uiAlert } from "./js/utils.js";
 import { initTopbar } from "./js/topbar.js";
+import { createSlide } from "./js/slideconfirm.js";
 initTopbar("users");
 
 const $ = id => document.getElementById(id);
@@ -275,7 +276,9 @@ const rolePick = sel => `<div class="nd-fl" role="radiogroup" aria-label="Vai tr
   + ROLES.map(r => `<label><input type="radio" name="u-role" value="${r}"${r === sel ? " checked" : ""}><span><b>${esc(rl(r)[0])}</b><span>${esc(rl(r)[3])}</span></span></label>`).join("") + `</div></div>`;
 function openDlg(mode, uid) {
   LAST = document.activeElement; MODE = mode; CUR = allUsers.find(x => x.uid === uid) || null;
-  const sv = $("nd-save"); sv.className = "btn btn-primary"; sv.disabled = false; busy = false;
+  const sv = $("nd-save"); sv.className = "btn btn-primary"; sv.disabled = false; sv.style.display = ""; busy = false;
+  document.querySelector(".nd-df .u462")?.remove();
+  $("nd-cancel").previousElementSibling.textContent = "Esc đóng · Ctrl+Enter lưu";
   if (mode === "add") {
     $("nd-dt").textContent = "Thêm tài khoản";
     $("nd-db").innerHTML = `
@@ -298,9 +301,14 @@ function openDlg(mode, uid) {
     $("nd-dt").textContent = `Gỡ tài khoản ${CUR.nickname || CUR.email || ""}?`;
     $("nd-db").innerHTML = `<div class="nd-wb"><i class="ti ti-alert-triangle"></i><span><b>${esc(CUR.nickname || "")}</b> (${esc(CUR.email || "")}) sẽ về mức <b>Chỉ xem</b> cho tới khi anh xóa hẳn họ trong Firebase Console (Authentication → Users). Dữ liệu lô hàng không bị ảnh hưởng.</span></div>`;
     sv.className = "btn btn-primary dg"; sv.innerHTML = `<i class="ti ti-user-minus"></i> Gỡ tài khoản`;
+    // 4.0: gỡ tài khoản = thao tác xóa → phải trượt để xác nhận (thay nút Gỡ)
+    sv.style.display = "none";
+    const sl = createSlide({ label: "Trượt để gỡ tài khoản", doneText: "Đã xác nhận", onDone: () => saveDlg() });
+    sv.after(sl.el);
+    $("nd-cancel").previousElementSibling.textContent = "Esc đóng";
   }
   $("nd-fov").hidden = false;
-  ($("nd-db").querySelector("input:not([disabled])") || sv).focus();
+  ($("nd-db").querySelector("input:not([disabled])") || (mode === "rm" ? $("nd-cancel") : sv)).focus();
 }
 function closeDlg() { if (busy) return; $("nd-fov").hidden = true; LAST && LAST.focus && LAST.focus(); }
 function fieldErr(id, msg) {
@@ -383,9 +391,9 @@ $("nd-db").addEventListener("input", e => {
 document.addEventListener("keydown", e => {
   if ($("nd-fov").hidden) { if (e.key === "Escape") document.querySelectorAll(".nd-mn.open").forEach(x => x.classList.remove("open")); return; }
   if (e.key === "Escape") { e.preventDefault(); closeDlg(); }
-  else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveDlg(); }
+  else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (MODE !== "rm") saveDlg(); }
   else if (e.key === "Tab") {
-    const fs = [...$("nd-fov").querySelectorAll("button,input:not([disabled])")].filter(x => x.offsetParent);
+    const fs = [...$("nd-fov").querySelectorAll("button,input:not([disabled]),.u462-th")].filter(x => x.offsetParent);
     const a = fs[0], z = fs[fs.length - 1];
     if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
     else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }

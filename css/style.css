@@ -647,6 +647,7 @@ a { text-decoration: none; color: inherit; }
 .ui-dlg-msg ul { margin: 6px 0 6px 18px; color: var(--text); }
 .ui-dlg-input { width: 100%; margin-top: 10px; }
 .ui-dlg-ft { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+.ui-dlg-ft.has-slide { justify-content: space-between; align-items: center; gap: 12px; }
 .btn-red { background: #A32D2D; color: #fff; border-color: #A32D2D; }
 .btn-red:hover { background: #8A2424; }
 .ui-dlg .btn[disabled] { opacity: .5; cursor: not-allowed; }

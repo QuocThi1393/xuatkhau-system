@@ -5,6 +5,8 @@
 // và phát sự kiện input + change (để onchange cũ, đánh dấu "chưa lưu"... vẫn chạy).
 // Chỉ chạy ở trang máy tính (<html class="ui4">). Không đụng ô trong bảng Handsontable.
 
+import { showToast } from "./utils.js";
+
 const DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 const proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
 const pad = n => String(n).padStart(2, "0");
@@ -73,6 +75,142 @@ export function parseMonthVN(s) {
   return mo >= 1 && mo <= 12 && y >= 1900 ? `${y}-${pad(mo)}` : null;
 }
 
+// ---------- 4.0.1: KHUNG GÕ CỐ ĐỊNH ----------
+// Khi đang gõ, ô luôn hiện khung "__/__/____": dấu / và : đứng yên, chỉ điền được chữ số vào chỗ trống.
+// Dùng chung cho ô ngày/tháng/giờ và cho ô "Ngày TT" trong bảng Handsontable (thanhtoan.html).
+const MASKS = {
+  date:  { groups: [2, 2, 4], sep: "/", parse: parseDateVN },
+  month: { groups: [2, 4],    sep: "/", parse: parseMonthVN },
+  time:  { groups: [2, 2],    sep: ":", parse: parseTimeVN },
+};
+// Nhóm 2 số của từng loại: [nhỏ nhất, lớn nhất]
+const RANGES = { date: [[1, 31], [1, 12]], month: [[1, 12]], time: [[0, 23], [0, 59]] };
+for (const m of Object.values(MASKS)) {
+  m.pos = []; m.start = []; let p = 0;         // vị trí trên chuỗi của từng chữ số
+  m.groups.forEach((n, g) => { m.start.push(m.pos.length); for (let i = 0; i < n; i++) m.pos.push(p++); if (g < m.groups.length - 1) p++; });
+}
+
+export function attachMask(el, kind, { onChange, onReject } = {}) {
+  const M = MASKS[kind], R = RANGES[kind], N = M.pos.length;
+  let d = Array(N).fill("");                   // từng chữ số, "" = còn trống
+  const text = () => {
+    let i = 0;
+    return M.groups.map(n => { let o = ""; while (n--) o += d[i++] || "_"; return o; }).join(M.sep);
+  };
+  const isEmpty = () => d.every(x => !x);
+  const isFull = () => d.every(x => x);
+  const slotAt = c => { const i = M.pos.findIndex(p => p >= c); return i < 0 ? N : i; };       // ô số kế tiếp từ con trỏ
+  const caretOf = i => (i >= N ? M.pos[N - 1] + 1 : M.pos[i]);
+  const groupOf = i => { let g = M.groups.length - 1; while (g > 0 && M.start[g] > i) g--; return g; };
+  const draw = i => { el.value = text(); const c = caretOf(i); el.setSelectionRange(c, c); };
+  const clear = (a, b) => { for (let i = a; i < b; i++) d[i] = ""; };
+  const pairOk = (g, a, b) => { const v = +(a + b); return v >= R[g][0] && v <= R[g][1]; };
+
+  // Điền 1 chữ số vào ô i → trả về ô kế tiếp, hoặc -1 nếu số đó không thể đúng
+  function put(i, ch) {
+    if (i >= N) return -1;
+    const g = groupOf(i), st = M.start[g];
+    if (!R[g]) { d[i] = ch; return i + 1; }     // năm
+    if (i === st) {
+      if (+ch * 10 > R[g][1]) {                 // vd gõ 5 ở ô ngày → 05; phút 6-9 thì không nhận (1675 là gõ sai)
+        if (kind === "time" && g === 1) return -1;
+        d[i] = "0"; d[i + 1] = ch; return i + 2;
+      }
+      d[i] = ch;
+      if (d[i + 1] && !pairOk(g, ch, d[i + 1])) d[i + 1] = "";
+      return i + 1;
+    }
+    if (d[st] && !pairOk(g, d[st], ch)) return -1;
+    d[i] = ch;
+    return i + 1;
+  }
+  // Gõ dấu ngăn sau 1 chữ số: "5/" → "05/"
+  function closeGroup(i) {
+    const g = groupOf(Math.max(0, i - 1)), st = M.start[g];
+    if (g >= M.groups.length - 1) return i;
+    if (i === st + 1 && d[st] && !d[st + 1] && pairOk(g, "0", d[st])) { d[st + 1] = d[st]; d[st] = "0"; return st + 2; }
+    return i;
+  }
+  function feed(str, i) {
+    let bad = false;
+    for (const ch of str) {
+      if (/\d/.test(ch)) { const n = put(i, ch); if (n < 0) bad = true; else i = n; }
+      else if (/[\/\-. :h]/i.test(ch)) i = closeGroup(i);
+      else if (ch !== "_") bad = true;
+    }
+    if (bad) onReject?.();
+    return i;
+  }
+  function loadISO(v) {
+    const t = kind === "date" ? showDate(v) : kind === "month" ? showMonth(v) : (v || "").slice(0, 5);
+    const dg = t.replace(/\D/g, "");
+    d = Array.from({ length: N }, (_, i) => dg[i] || "");
+  }
+  function pasteText(str, a, b) {
+    const v = M.parse(str);
+    if (v) { loadISO(v); return N; }
+    if (/^\d{1,2}$/.test(str.trim())) { clear(a, b); return feed(str.trim(), a); }
+    onReject?.();
+    return null;
+  }
+
+  el.addEventListener("beforeinput", e => {
+    if (el.readOnly || el.disabled || e.isComposing || e.inputType === "insertCompositionText") return;  // bộ gõ: xử lý ở "input"
+    e.preventDefault();
+    const a = slotAt(el.selectionStart), b = slotAt(el.selectionEnd), sel = el.selectionStart !== el.selectionEnd;
+    const t = e.inputType;
+    let i = null;
+    if (t === "insertFromPaste" || t === "insertFromDrop" || t === "insertReplacementText") {
+      i = pasteText(e.data ?? e.dataTransfer?.getData("text/plain") ?? "", a, b);
+    } else if (t.startsWith("insert")) {
+      if (e.data == null) return;
+      if (sel && /\d/.test(e.data)) clear(a, b);
+      i = feed(e.data, a);
+    } else if (t.startsWith("delete")) {
+      if (sel) { clear(a, b); i = a; }
+      else if (t === "deleteContentForward") { if (a < N) d[a] = ""; i = a; }
+      else if (t === "deleteContentBackward") { if (a > 0) d[a - 1] = ""; i = Math.max(0, a - 1); }
+      else { clear(0, a); i = 0; }
+    }
+    if (i === null) return;
+    draw(i);
+    onChange?.();
+  });
+  // Đường dự phòng: bộ gõ tiếng Việt, tự điền... không chặn trước được → dựng lại khung từ chữ số
+  el.addEventListener("input", e => {
+    if (e.isComposing) return;
+    refill();
+  });
+  el.addEventListener("compositionend", refill);
+  function refill() {
+    if (el.value === text()) return;
+    const v = M.parse(el.value), str = el.value;
+    if (v) { loadISO(v); draw(N); }
+    else { clear(0, N); draw(feed(str.replace(/_/g, ""), 0)); }
+    onChange?.();
+  }
+
+  return {
+    text, isEmpty, isFull, loadISO,
+    show() { el.value = text(); },
+    // Nạp chữ có sẵn (dòng cũ gõ tự do), không tự thêm năm
+    loadText(str) { clear(0, N); const v = /\d{4}/.test(str) ? M.parse(str) : null; if (v) loadISO(v); else feed(str, 0); },
+    // "" = trống · null = chưa đủ hoặc không có thật · còn lại = giá trị chuẩn
+    value() {
+      if (isEmpty()) return "";
+      const gs = M.groups.map((n, g) => d.slice(M.start[g], M.start[g] + n).join(""));
+      const y = gs[gs.length - 1];
+      if (isFull()) return M.parse(text());
+      if (d.findIndex(x => !x) < d.reduce((l, x, i) => (x ? i : l), -1)) return null;       // trống ở giữa
+      if (kind === "time") return y === "" && gs[0].length === 2 ? M.parse(gs[0] + "h") : null;
+      if (gs.slice(0, -1).some(x => x.length < 2)) return null;
+      if (y === "") return M.parse(gs.slice(0, -1).join("/") + (kind === "month" ? "/" + new Date().getFullYear() : ""));
+      // năm 2 số: 26 → 2026. Riêng 19, 20 là đang gõ dở năm 4 số
+      return y.length === 2 && y !== "19" && y !== "20" ? M.parse(gs.join("/")) : null;
+    },
+  };
+}
+
 // ---------- CSS ----------
 function injectCSS() {
   if (document.getElementById("u4d-style")) return;
@@ -89,6 +227,7 @@ function injectCSS() {
   .u4d-btn{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:0;border-radius:7px;background:none;color:var(--muted,#55615A);display:grid;place-items:center;cursor:pointer;font-size:16px;padding:0}
   .u4d-btn:hover{background:var(--hover,#F1F5F0);color:var(--ink,#17221B)}
   .u4d-txt.u4d-bad{border-color:var(--today,#C8412B)!important;box-shadow:0 0 0 3px var(--todaybg,#FBE3DE)!important}
+  .u4d-txt.u4d-no{border-color:var(--today,#C8412B)!important}
   .u4d-txt:disabled+.u4d-dow+.u4d-btn,.u4d-txt[readonly]+.u4d-dow+.u4d-btn{display:none}
   .u4d-pop{position:fixed;z-index:20000;width:272px;background:var(--surface,#fff);color:var(--ink,#17221B);border:1px solid var(--line,#D8E0D8);border-radius:12px;box-shadow:0 16px 40px rgba(14,21,17,.22);padding:10px;font-size:13px;display:none}
   .u4d-pop.open{display:block}
@@ -212,6 +351,7 @@ function closePop(refocus) {
 }
 function pick(v) {
   const { src, txt } = cur;
+  src._u4d.typing = false;
   setFromUser(src, v);
   closePop(false);
   txt.focus();
@@ -258,32 +398,37 @@ function paint(src) {
   w.dow.textContent = d;
   w.dow.classList.toggle("cn", d === "CN");
 }
-function setFromUser(src, v) {
+function setFromUser(src, v, keepText) {
   const old = proto.get.call(src);
   proto.set.call(src, v);
-  paint(src);
-  src._u4d.txt.classList.remove("u4d-bad");
-  src._u4d.txt.removeAttribute("title");
+  if (keepText) { const d = dowOf(v); src._u4d.dow.textContent = d; src._u4d.dow.classList.toggle("cn", d === "CN"); }
+  else paint(src);
+  clearBad(src._u4d.txt);
   if (old !== v) {
     src.dispatchEvent(new Event("input", { bubbles: true }));
     src.dispatchEvent(new Event("change", { bubbles: true }));
   }
 }
+function markBad(src) {
+  const w = src._u4d;
+  w.txt.classList.add("u4d-bad");
+  w.txt.setAttribute("aria-invalid", "true");
+  w.txt.title = w.kind === "time" ? "Giờ chưa đúng hoặc chưa đủ, ví dụ đúng: 16:00" : w.kind === "month" ? "Tháng chưa đúng hoặc chưa đủ, ví dụ đúng: 12/2026" : "Ngày chưa đúng hoặc chưa đủ, ví dụ đúng: 14/12/2026";
+}
+function clearBad(txt) {
+  txt.classList.remove("u4d-bad");
+  txt.removeAttribute("aria-invalid");
+  txt.removeAttribute("title");
+}
+// Chốt phần đang gõ dở. Trả về false nếu ngày/giờ chưa đúng (ô đỏ, giá trị cũ chưa bị thay).
 function commitTyped(src) {
   const w = src._u4d;
-  const s = w.txt.value;
-  const v = w.kind === "month" ? parseMonthVN(s) : w.kind === "time" ? parseTimeVN(s) : parseDateVN(s);
-  if (v === null) {
-    w.txt.classList.add("u4d-bad");
-    w.txt.title = w.kind === "time" ? "Giờ không hợp lệ — gõ kiểu 16:00" : w.kind === "month" ? "Tháng không hợp lệ — gõ kiểu 12/2026" : "Ngày không hợp lệ — gõ kiểu 14/12/2026";
-    return false;
-  }
+  if (!w.typing) return !w.txt.classList.contains("u4d-bad");
+  const v = w.mask.value();
+  if (v === null) { markBad(src); return false; }
   setFromUser(src, v);
+  w.typing = false;
   return true;
-}
-function shownOf(src) {
-  const v = proto.get.call(src), k = src._u4d.kind;
-  return k === "month" ? showMonth(v) : k === "time" ? (v || "").slice(0, 5) : showDate(v);
 }
 function syncAttrs(src) {
   const t = src._u4d.txt;
@@ -335,7 +480,7 @@ function enhance(src) {
   Object.defineProperty(src, "value", {
     configurable: true,
     get() { return proto.get.call(this); },
-    set(v) { proto.set.call(this, v); paint(this); this._u4d?.txt.classList.remove("u4d-bad"); },
+    set(v) { proto.set.call(this, v); const w = this._u4d; if (w) { w.typing = false; clearBad(w.txt); } paint(this); },
   });
   new MutationObserver(() => syncAttrs(src)).observe(src, { attributes: true, attributeFilter: ["disabled", "readonly", "required"] });
   // code cũ gọi .focus() trên ô gốc (đang ẩn) → chuyển sang ô chữ
@@ -346,23 +491,66 @@ function enhance(src) {
     if (txt.disabled || txt.readOnly) return;
     if (cur && cur.src === src) closePop(true); else openPop(src, txt, kind, true);
   });
-  txt.addEventListener("input", () => {
-    txt.classList.remove("u4d-bad");
-    if (kind === "date") dow.textContent = "";
+  // 4.0.1: khung gõ cố định. Đủ số và đúng thì ghi ngay vào ô gốc; đủ số mà sai thì báo đỏ ngay.
+  const w = src._u4d;
+  let noTimer = null;
+  const mask = w.mask = attachMask(txt, kind, {
+    onChange() {
+      w.typing = true;
+      clearBad(txt);
+      if (kind === "date") dow.textContent = "";
+      if (!mask.isFull()) return;
+      const v = mask.value();
+      if (v === null) markBad(src); else setFromUser(src, v, true);
+    },
+    onReject() {                               // số không nhận → viền đỏ chớp nhẹ
+      txt.classList.add("u4d-no");
+      clearTimeout(noTimer);
+      noTimer = setTimeout(() => txt.classList.remove("u4d-no"), 350);
+    },
+  });
+  txt.addEventListener("focus", () => {
+    if (txt.disabled || txt.readOnly) return;
+    if (!w.typing) mask.loadISO(proto.get.call(src));
+    mask.show();
+    if (mask.isEmpty()) txt.setSelectionRange(0, 0); else txt.select();
+  });
+  // Bấm chuột lần đầu vào ô: chọn cả ô để gõ đè; ô trống thì con trỏ về đầu
+  let firstClick = false;
+  txt.addEventListener("mousedown", () => { firstClick = document.activeElement !== txt; });
+  txt.addEventListener("mouseup", () => {
+    if (txt.disabled || txt.readOnly || txt.selectionStart !== txt.selectionEnd) return;
+    if (mask.isEmpty()) txt.setSelectionRange(0, 0); else if (firstClick) txt.select();
   });
   txt.addEventListener("blur", () => {
     if (cur && cur.src === src && pop.contains(document.activeElement)) return;
-    if (txt.value !== shownOf(src)) commitTyped(src);
+    if (!w.typing) { paint(src); return; }
+    commitTyped(src);
   });
   txt.addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
-      if (txt.value !== shownOf(src)) { e.preventDefault(); commitTyped(src); }
+      if (w.typing) { e.preventDefault(); if (commitTyped(src)) { mask.loadISO(proto.get.call(src)); mask.show(); } }
     } else if (kind !== "time" && ((e.key === "ArrowDown" && e.altKey) || e.key === "F4")) {
       e.preventDefault(); openPop(src, txt, kind, true);
     } else if (e.key === "Escape" && cur && cur.src === src) {
       e.preventDefault(); e.stopPropagation(); closePop(true);
     }
   });
+}
+
+// 4.0.1: còn ô ngày/giờ sai hoặc gõ dở thì nút chính (Lưu, Xuất Excel) không chạy.
+// Trước đây ô đỏ vẫn giữ giá trị cũ bên trong nên bấm Lưu là lưu ngày cũ mà không báo.
+function guardPrimary(e) {
+  const b = e.target.closest?.(".btn-primary");
+  const box = b?.closest(".modal-backdrop, .bc-card, .bc-tkb");
+  if (!box) return;
+  const bad = [...box.querySelectorAll(".u4d-src")].filter(x => x._u4d && !x.disabled && x._u4d.wrap.offsetParent !== null && !commitTyped(x));
+  if (!bad.length) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  bad[0]._u4d.txt.focus();
+  const names = bad.map(x => (document.querySelector(`label[for="${CSS.escape(x._u4d.txt.id)}"]`) || x.closest(".form-group")?.querySelector(".form-label"))?.textContent.replace(/[*]|\(.*?\)/g, "").trim() || x.getAttribute("aria-label")).filter(Boolean);
+  showToast(`Chưa thực hiện được: ${names.join(", ") || "ô ngày giờ"} chưa đúng hoặc chưa đủ.`, 4000);
 }
 
 function scan(root) {
@@ -376,6 +564,9 @@ export function initDateFields() {
   window.__u4dInit = true;
   injectCSS();
   scan(document.body);
+  document.addEventListener("click", guardPrimary, true);
+  // form.reset() không đi qua .value → vẽ lại ô chữ
+  document.addEventListener("reset", e => setTimeout(() => e.target.querySelectorAll?.(".u4d-src").forEach(x => { if (x._u4d) { x._u4d.typing = false; clearBad(x._u4d.txt); paint(x); } })), true);
   new MutationObserver(muts => {
     for (const m of muts) m.addedNodes.forEach(n => { if (n.nodeType === 1) scan(n); });
   }).observe(document.body, { childList: true, subtree: true });

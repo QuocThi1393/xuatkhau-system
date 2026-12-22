@@ -10,7 +10,7 @@ import { isAdmin, isGuest, isLoggedIn, nickname, role, ROLE_LABELS, onAuthChange
 import { toggleTheme, currentTheme } from "./utils.js";
 import { initDateFields } from "./datefield.js";
 
-const APP_VERSION = "4.0";
+const APP_VERSION = "4.0.1";
 const COPYRIGHT = `© 2026 Nguyen Quoc Thi. All rights reserved. (Version ${APP_VERSION})`;
 
 const GREETINGS = [

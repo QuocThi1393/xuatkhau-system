@@ -148,6 +148,7 @@
 import { db } from "./js/firebase-config.js";
 import { isAdmin, isLoggedIn, canPay, onAuthChange, logout, nickname, currentUser } from "./js/auth.js";
 import { initTopbar } from "./js/topbar.js";
+import { attachMask, parseDateVN } from "./js/datefield.js";
 import { showToast, openModal, closeModal, pdfFileName, uiConfirm, uiAlert, enableModalKeys } from "./js/utils.js";
 enableModalKeys();
 import { collection, getDocs, doc, getDoc, setDoc, updateDoc, writeBatch }
@@ -302,6 +303,31 @@ function mkRow(id, base, t) {
   return r;
 }
 
+/* ================= 4.0.1: Ô "NGÀY TT" (Nâng hạ) KHÓA dd/mm/yyyy =================
+   Chỉ áp dụng khi nhập mới hoặc sửa ô. Dòng cũ gõ tự do vẫn giữ nguyên chữ đang có. */
+const dmyOf = iso => iso.split("-").reverse().join("/");
+class DateMaskEditor extends Handsontable.editors.TextEditor {
+  createElements() {
+    super.createElements();
+    this._mask = attachMask(this.TEXTAREA, "date", { onChange: () => { this._typed = true; } });
+  }
+  setValue(v) {
+    this._raw = S(v); this._typed = false;
+    this._mask.loadText(this._raw);
+    this._mask.show();
+    if (this._mask.isEmpty()) this.TEXTAREA.setSelectionRange(0, 0);
+  }
+  getValue() {
+    if (!this._typed) return this._raw;                      // mở ra xem rồi thoát → không đổi gì
+    const v = this._mask.value();
+    return v ? dmyOf(v) : v === "" ? "" : this._mask.text();   // sai/dở dang → beforeChange chặn
+  }
+  focus() {
+    super.focus();
+    if (this._mask.isEmpty()) this.TEXTAREA.setSelectionRange(0, 0);
+  }
+}
+
 /* ================= CỘT TỪNG TAB ================= */
 const COLS = {
   "1": [
@@ -332,7 +358,7 @@ const COLS = {
     { data:"cashIn",   title:"Thêm tiền mặt",width: 90, className:"htRight" },
     { data:"note",     title:"Ghi chú",      width:118 },
     { data:"_gap",     title:"",             width: 12, readOnly:true },
-    { data:"nhDate",   title:"Ngày TT",      width: 78 },
+    { data:"nhDate",   title:"Ngày TT",      width: 78, editor:DateMaskEditor },
     { data:"nhName",   title:"Tên chi phí",  width:176 },
     { data:"nhInv",    title:"Số hóa đơn",   width: 86 },
     { data:"nhAmount", title:"Số tiền",      width: 80, className:"htRight" },
@@ -425,6 +451,14 @@ function renderGrid() {
       if (!changes) return;
       const money = MONEY_COLS[tab] || [];
       changes.forEach(c => { if (money.includes(c[1])) c[3] = MONEY(c[3]); });
+      // Ngày TT: gõ, dán hay kéo đều phải là ngày thật; sai thì giữ giá trị cũ và báo
+      const bad = [];
+      changes.forEach((c, i) => {
+        if (c[1] !== "nhDate" || S(c[3]) === S(c[2])) return;
+        const v = parseDateVN(c[3]);
+        if (v === null) { bad.push(S(c[3])); changes[i] = null; } else c[3] = v && dmyOf(v);
+      });
+      if (bad.length) showToast(`Ngày TT "${bad[0]}" chưa đúng, ô giữ giá trị cũ. Gõ kiểu 21/12/2026.`, 4000);
     },
 
     afterChange(changes, source) {

@@ -827,7 +827,8 @@ html.ui4 .u4-shp svg { width:28px; height:20px; fill:none; stroke:currentColor; 
 html.ui4 .u4-shp:hover { border-color:var(--pri2); }
 html.ui4 .u4-shp[aria-pressed="true"] { border-color:var(--pri); background:var(--soft); color:var(--pri); font-weight:500; box-shadow:0 0 0 1px var(--pri); }
 html.ui4 .u4-dnp { display:flex; gap:20px; align-items:center; border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin-bottom:10px; min-height:90px; background:#fff; color:#17221B; }
-html.ui4 .u4-dnp #dn-preview-box { flex:none; }
+html.ui4 .u4-dnp > :first-child { flex:none; }
+html.ui4 .u4-shps > :last-child:nth-child(odd) { grid-column:1/-1; }
 html.ui4 .u4-dnp small { font-size:11px; color:#66716A; letter-spacing:.04em; }
 html.ui4 .u4-dnp pre { margin:4px 0 0; font:12px/1.45 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; }
 html.ui4 .u4-okbar { display:flex; gap:8px; align-items:flex-start; background:var(--soft); color:var(--pri); border-radius:10px; padding:8px 12px; margin-bottom:12px; font-size:13px; }

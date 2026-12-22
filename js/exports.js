@@ -91,7 +91,7 @@ window.openSI = async function(shipId) {
   const billBtn = (v, lb) => `<button type="button" data-v="${v}" aria-pressed="${def.billType===v}">${lb}</button>`;
 
   document.getElementById("si-form-body").innerHTML = `
-    ${(s.shipMark||"").trim() ? "" : `<div class="u4-warnbar"><i class="ti ti-tag-off"></i><span>Lô này chưa có Shipping mark. Vẫn xuất được, SI sẽ để trống phần Marks.</span>
+    ${smHasMark(s) ? "" : `<div class="u4-warnbar"><i class="ti ti-tag-off"></i><span>Lô này chưa có Shipping mark. Vẫn xuất được, SI sẽ để trống phần Marks.</span>
       <button type="button" class="btn btn-sm" onclick="closeModalById('modal-si');openShipMark('${shipId}')"><i class="ti ti-tag"></i> Nhập shipping mark</button></div>`}
     <div class="u4-sec"><h3><i class="ti ti-send"></i> Gửi tới</h3>
       <div class="u4-g2">
@@ -148,7 +148,7 @@ L/C NO. LC002200003063">${(def.lcNo||"")}</textarea>
 window.saveSI = async function(shipId) {
   const s = shipments().find(x=>x.id===shipId);
   if (!s) return;
-  if (!(s.shipMark||"").trim()) {
+  if (!smHasMark(s)) {
     if (!await uiConfirm("Bạn chưa nhập Shipping Mark. Có muốn tiếp tục xuất SI?", { title: "Chưa có Shipping Mark", okText: "Vẫn xuất SI" })) return;
   }
   const fwdSel = document.getElementById("si-forwarder");
@@ -339,7 +339,7 @@ function renderSIPrint(s) {
   <b>PLEASE SEND COPY ${copyDocText} THROUGH E-MAIL: tos2@tosg.com.vn</b>
 </div>
 
-<div style="margin-top:10px"><b>SHIPPING MARKS:</b><div style="margin-top:4px;font-weight:bold;white-space:pre-line">${(s.shipMark||"").replace(/</g,"&lt;")}</div></div>
+<div style="margin-top:10px"><b>SHIPPING MARKS:</b>${smSiHTML(s)}</div>
 
 <div class="center bold" style="font-size:12px;letter-spacing:1px;margin-top:22px">--- THE END ---</div>
 
@@ -785,7 +785,7 @@ ${(ov.producerText||"").replace(/\n/g,"<br>")}
 </tr>
 <tr style="border-top:1px solid #000;font-size:9px">
 <td style="border-right:1px solid #000"></td>
-<td style="border-right:1px solid #000;vertical-align:top;padding:2px 3px;font-size:8px;white-space:pre-line;word-break:break-word">${ov.showShipMark ? (s.shipMark||"").replace(/</g,"&lt;") : ""}</td>
+<td style="border-right:1px solid #000;vertical-align:top;padding:2px 3px;font-size:8px;white-space:pre-line;word-break:break-word">${ov.showShipMark ? smPlainText(s).replace(/</g,"&lt;") : ""}</td>
 <td style="border-right:1px solid #000;text-align:center;font-weight:bold">${Math.round(totalCtns).toLocaleString()} CTNS &nbsp;&nbsp; ${goodsDescription}</td>
 <td style="border-right:1px solid #000"></td>
 <td style="border-right:1px solid #000"></td>
@@ -850,7 +850,7 @@ function renderCOPrintAJ(s, groups, ov) {
 
   const marksParts = [];
   if (ov.showCtns) marksParts.push(`${Math.round(totalCtns).toLocaleString()} CTNS`);
-  if (ov.showShipMark) marksParts.push((s.shipMark||"").replace(/\n/g,"<br>"));
+  if (ov.showShipMark) marksParts.push(smPlainText(s).replace(/\n/g,"<br>"));
   const marksHTML = marksParts.join("<br>");
 
   const pages = coChunk(orders, CO_ROWS_PER_PAGE);
@@ -1344,7 +1344,7 @@ function dnMeasureTextWidth(text, fontSize) {
   }
 }
 
-// Dựng SVG khung Shipping Mark (hình thoi / tam giác / oval / không viền), tự giãn theo độ dài chữ,
+// Dựng SVG khung Shipping Mark (hình thoi / vuông / tam giác / oval / không viền), tự giãn theo độ dài chữ,
 // nhưng KHÔNG vượt quá bề rộng cột MARKS & NOS — nếu chữ dài quá thì tự giảm cỡ chữ cho vừa,
 // thay vì để hình phình to hơn cột (đã xảy ra thực tế với "FLEX JAPAN CO.,LTD").
 const DN_MARK_MAX_W = 145; // px — vừa cột 24% trang A4 (182mm khổ in), trừ đệm ô
@@ -1360,6 +1360,7 @@ function dnMarkGeometryAt(shape, useLines, fontSize) {
   if (shape === "none") { padTop=6; padBottom=6; minPad=5; }
   else if (shape === "triangle") { padTop=Math.round(fontSize*2.7); padBottom=8; minPad=11; }
   else if (shape === "oval") { padTop=14; padBottom=14; minPad=13; }
+  else if (shape === "square") { padTop=10; padBottom=10; minPad=11; }
   else { padTop=16; padBottom=16; minPad=14; } // diamond
 
   const H = Math.max(46, textBlockH + padTop + padBottom);
@@ -1393,6 +1394,8 @@ function dnMarkGeometryAt(shape, useLines, fontSize) {
     }
   } else {
     for (let i=0;i<n;i++) halfW = Math.max(halfW, widths[i]/2 + minPad);
+    // Chữ ngắn thì đủ vuông, chữ dài thì tự giãn ngang thành chữ nhật
+    if (shape === "square") halfW = Math.max(halfW, H/2);
   }
   return { W: Math.round(halfW*2), H: Math.round(H), fontSize, lineHeight, padTop, padBottom, textBlockH };
 }
@@ -1421,6 +1424,9 @@ function dnBuildMarkSvg(shape, insideText) {
   } else if (shape === "diamond") {
     cy = H/2;
     shapeEl = `<polygon points="${cx},2 ${W-2},${H/2} ${cx},${H-2} 2,${H/2}" fill="none" stroke="#000" stroke-width="1.4"/>`;
+  } else if (shape === "square") {
+    cy = H/2;
+    shapeEl = `<rect x="2" y="2" width="${W-4}" height="${H-4}" fill="none" stroke="#000" stroke-width="1.4"/>`;
   } else {
     cy = H/2; shapeEl = "";
   }
@@ -1779,7 +1785,7 @@ function dnRenderDebitNotePage(s, dn, priceLabel, totalCtns) {
 }
 
 function renderDebitNotePrint(s) {
-  const dn = s.debitNote || {};
+  const dn = { ...(s.debitNote || {}), ...smPrintFields(s) };
   const priceLabel = dn.priceTerm || "FOB";
   const totalCtns = dnTotalCartons(s);
   const adjustScript = `
@@ -1839,7 +1845,7 @@ const HQ_KEEP_MESSRS = ["NOMURA"];
 
 function renderInvoicePrint(s, kind, opts) {
   const O = opts || {};
-  const dn = s.debitNote || {};
+  const dn = { ...(s.debitNote || {}), ...smPrintFields(s) };
   const priceLabel = dn.priceTerm || "FOB";
   const totalCtns = dnTotalCartons(s);
   const adjustScript = `
@@ -1906,7 +1912,7 @@ window.openInvoice = async function(shipId, kind) {
     showToast("Lô hàng chưa có Số hóa đơn / Ngày hóa đơn — vào 'Sửa lô hàng' nhập trước."); return;
   }
   if (!s.debitNote || !s.debitNote.messrsText) {
-    showToast("Lô này chưa có thông tin chứng từ. Mở 'Xuất Debit Note' một lần để nhập MESSRS / Shipping Mark rồi quay lại."); return;
+    showToast("Lô này chưa có thông tin chứng từ. Mở 'Xuất Debit Note' một lần để nhập MESSRS rồi quay lại."); return;
   }
   // 3 bản dùng mã khai báo: bắt buộc bước 6 (Tạo định mức) đã xong
   if (cfg.needDecl && (s.checklist||{})[6] !== "done") {
@@ -1972,6 +1978,182 @@ window.openInvoice = async function(shipId, kind) {
   renderInvoicePrint(sx, kind, { decl, dnHeader, withStamp: !!ans });
 };
 
+// ====== SHIPPING MARK CỦA LÔ (4.0.2: có hình, dùng chung cho SI, Invoice, Debit Note) ======
+// Lưu theo lô: shipMarkShape, shipMarkInside (chữ trong hình), shipMark (chữ ngoài hình).
+// Lô chưa có shipMarkShape = lô cũ: chứng từ in y như trước cho tới khi lưu lại.
+const SM_SHAPES = {
+  diamond:  ["Hình thoi",   '<path d="M20 2 38 11 20 20 2 11Z"/>'],
+  square:   ["Hình vuông",  '<rect x="11" y="2" width="18" height="18"/>'],
+  triangle: ["Tam giác",    '<path d="M20 2 37 20H3Z"/>'],
+  oval:     ["Oval",        '<ellipse cx="20" cy="11" rx="17" ry="8.5"/>'],
+  none:     ["Không viền",  '<rect x="3" y="3" width="34" height="16" rx="2" stroke-dasharray="3 3"/>'],
+};
+let _dnTpl = null;   // mẫu theo khách của cửa sổ Debit Note đang mở: { shipId, tpl }
+
+function smLines(t) { return String(t||"").split("\n").map(l => l.trim()).filter(Boolean); }
+function smNorm(t) { return smLines(t).join("\n").replace(/[ \t]+/g," ").toUpperCase(); }
+function smFilled(m) { return m.shape !== "none" || !!(m.inside||"").trim() || !!(m.outside||"").trim(); }
+// Ghép chữ trong + chữ ngoài thành khối chữ đầy đủ (form CO, nút Copy). Chữ trong đã có sẵn ở ngoài thì không lặp lại.
+function smJoin(inside, outside) {
+  const inL = smLines(inside), outL = smLines(outside).map(smNorm);
+  if (!inL.length || inL.every(l => outL.includes(smNorm(l)))) return outside || "";
+  return (outside||"").trim() ? inside.replace(/\s+$/,"") + "\n" + outside : inside;
+}
+window.__smJoin = smJoin;   // mobile.js dùng cho nút Copy
+// Mẫu của khách có sẵn chữ trong hình: bỏ các dòng đó ở đầu phần chữ ngoài để khỏi in 2 lần
+function smStripLead(inside, text) {
+  const inL = smLines(inside);
+  if (!inL.length) return text || "";
+  const rows = String(text||"").split("\n");
+  let k = 0, i = 0;
+  while (i < rows.length && k < inL.length) {
+    if (rows[i].trim()) { if (smNorm(rows[i]) !== smNorm(inL[k])) return text || ""; k++; }
+    i++;
+  }
+  return k === inL.length ? rows.slice(i).join("\n") : (text || "");
+}
+// Shipping mark hiện dùng cho cửa sổ nhập: của lô → Debit Note đã lưu trước đây → mẫu theo khách
+function smResolve(s, tpl) {
+  if (s.shipMarkShape) return { source:"lot", shape:s.shipMarkShape, inside:s.shipMarkInside||"", outside:s.shipMark||"" };
+  const old = s.debitNote || {}, lot = s.shipMark || "";
+  const d = { source:"debit", shape:old.markShape||"none", inside:old.markInside||"", outside:old.markOutside||"" };
+  if (smFilled(d)) {
+    d.conflict = !!lot.trim() && smNorm(lot) !== smNorm(smJoin(d.inside, d.outside)) && smNorm(lot) !== smNorm(d.outside);
+    return d;
+  }
+  const t = tpl || {}, inside = t.markInside || "";
+  return { source:"new", shape:t.markShape||"none", inside, outside: smStripLead(inside, lot) };
+}
+// Phần shipping mark khi IN Invoice / Debit Note
+function smPrintFields(s) {
+  // Lô cũ đã lưu Debit Note: in đúng những gì đã lưu, kể cả khi để trống
+  if (!s.shipMarkShape && s.debitNote && s.debitNote.markOutside != null) return {};
+  const m = smResolve(s, null);
+  return { markShape:m.shape, markInside:m.inside, markOutside:m.outside };
+}
+// Có shipping mark để in lên SI chưa
+function smHasMark(s) {
+  return !!(s.shipMark||"").trim() || (!!s.shipMarkShape && smFilled(smResolve(s, null)));
+}
+// Chỉ chữ, không hình: form CO
+function smPlainText(s) { return s.shipMarkShape ? smJoin(s.shipMarkInside, s.shipMark) : (s.shipMark||""); }
+function smSiHTML(s) {
+  const text = `<div style="margin-top:4px;font-weight:bold;white-space:pre-line">${(s.shipMark||"").replace(/</g,"&lt;")}</div>`;
+  if (!s.shipMarkShape || (s.shipMarkShape === "none" && !(s.shipMarkInside||"").trim())) return text;
+  return `<div style="display:table;margin-top:6px">${dnBuildMarkSvg(s.shipMarkShape, s.shipMarkInside||"")}</div>${text}`;
+}
+
+// Phần xem trước (chỉ xem) trong cửa sổ Debit Note; sửa thì mở cửa sổ Shipping Mark của lô
+function smRenderDnSection() {
+  const box = document.getElementById("dn-mark-sec");
+  if (!box || !_dnTpl) return;
+  const s = shipments().find(x => x.id === _dnTpl.shipId);
+  if (!s) return;
+  const m = smResolve(s, _dnTpl.tpl);
+  box.innerHTML = `<h3><i class="ti ti-tag"></i> Shipping mark <small>Dùng chung với Shipping Mark của lô</small></h3>
+    ${m.conflict ? `<div class="u4-warnbar"><i class="ti ti-alert-triangle"></i><span>Debit Note của lô này đang khác chữ ở Shipping Mark của lô. Bấm Sửa shipping mark để chọn một bản.</span></div>` : ""}
+    <div class="u4-dnp">${smFilled(m)
+      ? `<div>${dnBuildMarkSvg(m.shape, m.inside)}</div><div><small>CHỮ NGOÀI HÌNH</small><pre>${dnEsc(m.outside)}</pre></div>`
+      : `<div class="u4-dim">Lô này chưa có shipping mark.</div>`}</div>
+    <button type="button" class="btn btn-sm" style="margin-bottom:10px" onclick="openShipMark('${s.id}')"><i class="ti ti-pencil"></i> Sửa shipping mark</button>`;
+}
+
+window.openShipMark = async function(shipId) {
+  if (!shipments().some(x => x.id === shipId)) return;
+  const cust = await dnFindCustomerDoc(siCustomerName(shipments().find(x => x.id === shipId)));
+  const s = shipments().find(x => x.id === shipId);
+  if (!s) return;
+  const m = smResolve(s, cust ? cust.data.debitNoteTemplate : null);
+  const $ = id => document.getElementById(id);
+  const smSub = $("shipmark-sub");
+  if (smSub) smSub.textContent = [[...new Set((s.orders||[]).map(o=>o.customer).filter(Boolean))].join(", "), s.port, s.invoiceNo ? "INV " + s.invoiceNo : ""].filter(Boolean).join(" · ");
+  const cards = Object.keys(SM_SHAPES).map(k =>
+    `<button type="button" class="u4-shp" data-v="${k}" aria-pressed="${m.shape===k}"><svg viewBox="0 0 40 22">${SM_SHAPES[k][1]}</svg><span>${SM_SHAPES[k][0]}</span></button>`).join("");
+  $("shipmark-body").innerHTML = `
+    <p class="u4-help">Dùng chung cho SI, Invoice và Debit Note. Form CO chỉ in chữ, không có hình.</p>
+    ${m.conflict ? `<div class="u4-warnbar" id="sm-conflict"><i class="ti ti-alert-triangle"></i><span>Đang hiện bản đã lưu ở Debit Note, khác với chữ đang lưu ở lô.</span>
+      <button type="button" class="btn btn-sm" id="sm-uselot">Dùng chữ của lô</button></div>` : ""}
+    <div class="u4-dnm">
+      <div>
+        <label class="form-label">Hình dạng</label>
+        <div class="u4-shps" id="sm-shapes">${cards}</div>
+        <label class="form-label" for="sm-inside" style="margin-top:10px">Chữ trong hình <small class="u4-dim">(tối đa 4 dòng)</small></label>
+        <textarea class="form-textarea u4-mono" id="sm-inside" rows="4" spellcheck="false" placeholder="Cắt (Ctrl+X) từ ô bên phải">${dnEsc(m.inside)}</textarea>
+      </div>
+      <div style="display:flex;flex-direction:column">
+        <label class="form-label" for="sm-text">Chữ ngoài hình <small class="u4-dim">(gõ hoặc dán từ Excel)</small></label>
+        <textarea id="sm-text" class="u4-sm" spellcheck="false" style="flex:1">${dnEsc(m.outside)}</textarea>
+      </div>
+    </div>
+    <div class="u4-smi"><span id="sm-count"></span><span>Tab chèn khoảng cách · Ctrl+Enter lưu</span></div>
+    <label class="form-label" style="margin-top:10px">Xem trước (giống bản in)</label>
+    <div class="u4-dnp"><div id="sm-prev"></div><div><small>CHỮ NGOÀI HÌNH</small><pre id="sm-prev-out"></pre></div></div>
+    <div class="u4-foot">
+      <div class="u4-left"><button type="button" class="btn" id="sm-copy"><i class="ti ti-copy"></i> <span>Copy</span></button></div>
+      <button type="button" class="btn" onclick="closeModalById('modal-shipmark')">Đóng</button>
+      <button type="button" class="btn btn-primary" id="sm-save"><i class="ti ti-device-floppy"></i> Lưu</button>
+    </div>`;
+  const ta = $("sm-text"), ins = $("sm-inside");
+  let shape = m.shape;
+  const dirty = () => { $("modal-shipmark").dataset.dirty = "1"; };
+  const refresh = () => {
+    const v = ta.value, over = smLines(ins.value).length > 4;
+    $("sm-count").textContent = `${v ? v.split("\n").length : 0} dòng · ${v.length} ký tự` + (over ? " · Chữ trong hình chỉ in 4 dòng đầu" : "");
+    $("sm-prev").innerHTML = dnBuildMarkSvg(shape, ins.value);
+    $("sm-prev-out").textContent = v;
+  };
+  ta.addEventListener("input", refresh);
+  ins.addEventListener("input", refresh);
+  $("sm-shapes").addEventListener("click", e => {
+    const b = e.target.closest("button[data-v]"); if (!b) return;
+    shape = b.dataset.v;
+    $("sm-shapes").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    dirty(); refresh();
+  });
+  $("sm-uselot")?.addEventListener("click", () => {
+    ta.value = smStripLead(ins.value, s.shipMark || "");
+    $("sm-conflict").remove();
+    dirty(); refresh();
+  });
+  ta.addEventListener("keydown", e => {
+    if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      ta.setRangeText("\t", ta.selectionStart, ta.selectionEnd, "end");
+      ta.dispatchEvent(new Event("input", { bubbles:true }));
+    }
+  });
+  $("sm-copy").addEventListener("click", () => {
+    const full = smJoin(ins.value, ta.value);
+    const tmp = document.createElement("textarea");
+    tmp.value = full; tmp.style.cssText = "position:fixed;opacity:0";
+    $("shipmark-body").appendChild(tmp); tmp.select();
+    try { document.execCommand("copy"); } catch(e){}
+    tmp.remove();
+    if (navigator.clipboard) navigator.clipboard.writeText(full).catch(()=>{});
+    const btn = $("sm-copy");
+    btn.classList.add("u4-done"); btn.querySelector("span").textContent = "Đã chép";
+    btn.querySelector("i").className = "ti ti-check";
+    clearTimeout(btn._t); btn._t = setTimeout(() => { btn.classList.remove("u4-done"); btn.querySelector("span").textContent = "Copy"; btn.querySelector("i").className = "ti ti-copy"; }, 1800);
+    showToast("Đã copy shipping mark!");
+  });
+  $("sm-save").addEventListener("click", async () => {
+    const inside = ins.value, outside = ta.value;
+    if (!await saveGuard(updateDoc(doc(db,"shipments",shipId), { shipMarkShape: shape, shipMarkInside: inside, shipMark: outside }))) return;
+    closeModal("modal-shipmark");
+    showToast("Đã lưu shipping mark!");
+    smRenderDnSection();
+    // Nhớ hình + chữ trong hình làm mẫu cho khách này (không chặn luồng chính nếu lỗi)
+    if (cust) {
+      try {
+        const { setDoc } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
+        await setDoc(doc(db,"customers",cust.id), { debitNoteTemplate: { markShape: shape, markInside: inside } }, { merge: true });
+      } catch(e) { console.warn("Không lưu được mẫu shipping mark theo khách:", e); }
+    }
+  });
+  openModal("modal-shipmark");
+  refresh();
+};
+
 // ---- MODAL: mở form nhập liệu Debit Note ----
 window.openDebitNote = async function(shipId) {
   if (isGuest()) { showToast("Tài khoản Khách chỉ được xem, không xuất chứng từ."); return; }
@@ -1993,9 +2175,6 @@ window.openDebitNote = async function(shipId) {
     consigneeText: existing.consigneeText || "",
     goodsDescription: existing.goodsDescription || tpl.goodsDescription || cust.description || "SHIRTS",
     priceTerm: existing.priceTerm || tpl.priceTerm || dnDefaultPriceTerm(s),
-    markShape: existing.markShape || tpl.markShape || "none",
-    markInside: existing.markInside != null ? existing.markInside : (tpl.markInside || ""),
-    markOutside: existing.markOutside != null ? existing.markOutside : (s.shipMark || ""),
     includeStamp: existing.includeStamp != null ? existing.includeStamp : true,
   };
 
@@ -2004,16 +2183,6 @@ window.openDebitNote = async function(shipId) {
     `<option value="${p.replace(/"/g,"&quot;")}" ${def.priceTerm===p?"selected":""}>${p}</option>`
   ).join("") + (priceOptions.includes(def.priceTerm) ? "" : `<option value="${(def.priceTerm||"").replace(/"/g,"&quot;")}" selected>${def.priceTerm}</option>`);
 
-  const shapeLabels = { diamond:"Hình thoi", triangle:"Tam giác", oval:"Oval", none:"Không viền" };
-  const shapeIco = {
-    diamond:'<svg viewBox="0 0 40 22"><path d="M20 2 38 11 20 20 2 11Z"/></svg>',
-    triangle:'<svg viewBox="0 0 40 22"><path d="M20 2 37 20H3Z"/></svg>',
-    oval:'<svg viewBox="0 0 40 22"><ellipse cx="20" cy="11" rx="17" ry="8.5"/></svg>',
-    none:'<svg viewBox="0 0 40 22"><rect x="3" y="3" width="34" height="16" rx="2" stroke-dasharray="3 3"/></svg>',
-  };
-  const shapeCardsHTML = Object.keys(shapeLabels).map(k =>
-    `<button type="button" class="u4-shp" data-v="${k}" aria-pressed="${def.markShape===k}">${shapeIco[k]}<span>${shapeLabels[k]}</span></button>`
-  ).join("");
   const dnSub = document.getElementById("debitnote-sub");
   if (dnSub) dnSub.textContent = [custName, fullPort(s.port), "INV " + s.invoiceNo].filter(Boolean).join(" · ");
 
@@ -2032,23 +2201,7 @@ window.openDebitNote = async function(shipId) {
           <select class="form-select" id="dn-priceterm">${priceOptionsHTML}</select></div>
       </div>
     </div>
-    <div class="u4-sec"><h3><i class="ti ti-tag"></i> Shipping mark trên Debit Note <small>Mẫu lưu theo khách</small></h3>
-      <div class="u4-dnm">
-        <div>
-          <label class="form-label">Hình dạng</label>
-          <input type="hidden" id="dn-shape" value="${def.markShape}">
-          <div class="u4-shps" id="dn-shape-cards">${shapeCardsHTML}</div>
-          <label class="form-label" for="dn-inside" style="margin-top:10px">Chữ trong hình</label>
-          <textarea class="form-textarea u4-mono" id="dn-inside" rows="2" placeholder="Cắt (Ctrl+X) từ ô bên phải" oninput="updateDnMarkPreview()">${dnEsc(def.markInside)}</textarea>
-        </div>
-        <div style="display:flex;flex-direction:column">
-          <label class="form-label" for="dn-outside">Chữ ngoài hình <small class="u4-dim">(lấy sẵn từ Shipping mark của lô)</small></label>
-          <textarea class="form-textarea u4-mono" id="dn-outside" rows="8" style="flex:1">${dnEsc(def.markOutside)}</textarea>
-        </div>
-      </div>
-      <label class="form-label" style="margin-top:10px">Xem trước (giống bản in)</label>
-      <div class="u4-dnp"><div id="dn-preview-box"></div><div><small>CHỮ NGOÀI HÌNH</small><pre id="dn-prev-out"></pre></div></div>
-    </div>
+    <div class="u4-sec" id="dn-mark-sec"></div>
     <label class="u4-sw" style="margin:4px 0 0"><input type="checkbox" role="switch" id="dn-stamp" ${def.includeStamp?"checked":""}><span></span> Chèn con dấu và chữ ký
       <small>Đổi ảnh, người ký ở Admin › Chức vụ và con dấu</small></label>
     <div class="form-footer">
@@ -2056,27 +2209,9 @@ window.openDebitNote = async function(shipId) {
       <button type="button" class="btn" onclick="closeModalById('modal-debitnote')">Hủy</button>
       <button type="button" class="btn btn-primary" onclick="runBusy(this,()=>saveDebitNoteAndExport('${shipId}'))"><i class="ti ti-file-export"></i> Lưu và xuất Debit Note</button>
     </div>`;
-  document.getElementById("dn-shape-cards").addEventListener("click", e => {
-    const b = e.target.closest("button[data-v]"); if (!b) return;
-    document.getElementById("dn-shape").value = b.dataset.v;
-    document.querySelectorAll("#dn-shape-cards button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
-    b.closest(".modal-backdrop")?.setAttribute("data-dirty", "1");
-    updateDnMarkPreview();
-  });
-  document.getElementById("dn-outside").addEventListener("input", updateDnMarkPreview);
+  _dnTpl = { shipId, tpl };
   openModal("modal-debitnote");
-  updateDnMarkPreview();
-};
-
-// Cập nhật khung xem trước Shipping Mark ngay trong modal (dùng chung công thức với bản in thật)
-window.updateDnMarkPreview = function() {
-  const shapeEl = document.getElementById("dn-shape");
-  const insideEl = document.getElementById("dn-inside");
-  const box = document.getElementById("dn-preview-box");
-  if (!shapeEl || !insideEl || !box) return;
-  box.innerHTML = dnBuildMarkSvg(shapeEl.value, insideEl.value);
-  const po = document.getElementById("dn-prev-out"), out = document.getElementById("dn-outside");
-  if (po && out) po.textContent = out.value;
+  smRenderDnSection();
 };
 
 window.saveDebitNoteAndExport = async function(shipId) {
@@ -2099,21 +2234,27 @@ window.saveDebitNoteAndExport = async function(shipId) {
     }
   } catch(e) { console.warn("Không đọc được cài đặt Người ký/Con dấu (Admin ▸ Thông tin chức vụ và con dấu):", e); }
 
+  // Shipping mark dùng chung với lô. Lô chưa lưu hình thì lưu luôn bản đang xem trước vào lô;
+  // riêng khi Debit Note cũ khác chữ ở lô thì giữ nguyên cả hai, chờ người dùng bấm "Sửa shipping mark".
+  const mk = smResolve(s, _dnTpl && _dnTpl.shipId === shipId ? _dnTpl.tpl : {});
+  const hasMark = smFilled(mk);
+  const dnMark = hasMark ? { markShape: mk.shape, markInside: mk.inside, markOutside: mk.outside } : {};
+  const lotMark = hasMark && mk.source !== "lot" && !mk.conflict
+    ? { shipMarkShape: mk.shape, shipMarkInside: mk.inside, shipMark: mk.outside } : {};
+
   const debitNote = {
     messrsText: document.getElementById("dn-messrs").value,
     consigneeText: document.getElementById("dn-consignee").value,
     goodsDescription: document.getElementById("dn-goods").value.trim() || "SHIRTS",
     priceTerm: document.getElementById("dn-priceterm").value,
-    markShape: document.getElementById("dn-shape").value,
-    markInside: document.getElementById("dn-inside").value,
-    markOutside: document.getElementById("dn-outside").value,
+    ...dnMark,
     // Người ký/Chức vụ: giữ nguyên giá trị đã lưu từ lần xuất trước (đúng lịch sử), lô mới thì lấy mặc định hiện hành
     signerName: existing.signerName || dnSettings.signerName,
     signerTitle: existing.signerTitle || dnSettings.signerTitle,
     includeStamp: document.getElementById("dn-stamp").checked,
   };
 
-  if (!(await saveGuard(updateDoc(doc(db,"shipments",shipId), { debitNote }), "Đã lưu Debit Note!"))) return;
+  if (!(await saveGuard(updateDoc(doc(db,"shipments",shipId), { debitNote, ...lotMark }), "Đã lưu Debit Note!"))) return;
 
   // Lưu lại làm mẫu mặc định cho khách này (không chặn luồng chính nếu lỗi)
   try {
@@ -2125,8 +2266,6 @@ window.saveDebitNoteAndExport = async function(shipId) {
         debitNoteTemplate: {
           goodsDescription: debitNote.goodsDescription,
           priceTerm: debitNote.priceTerm,
-          markShape: debitNote.markShape,
-          markInside: debitNote.markInside,
         }
       }, { merge: true });
     }
@@ -2134,7 +2273,7 @@ window.saveDebitNoteAndExport = async function(shipId) {
 
   closeModal("modal-debitnote");
   // Ảnh con dấu luôn lấy bản MỚI NHẤT trong Cài đặt lúc in (không lưu cứng theo từng lô)
-  renderDebitNotePrint({ ...s, debitNote, _stampImageDataUrl: dnSettings.stampImageDataUrl });
+  renderDebitNotePrint({ ...s, ...lotMark, debitNote, _stampImageDataUrl: dnSettings.stampImageDataUrl });
 };
 
 // ---- CÀI ĐẶT CHUNG: Người ký / Chức vụ / Ảnh con dấu (Admin ▸ Thông tin chức vụ và con dấu) ----

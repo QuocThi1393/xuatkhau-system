@@ -439,7 +439,12 @@ window.mEditShipMark = function(shipId) {
   if (!s || !isAdmin()) return;
   const safe = (s.shipMark||"").replace(/&/g,"&amp;").replace(/</g,"&lt;");
   document.getElementById("m-edit-title").textContent = "Shipping Mark";
-  document.getElementById("m-edit-body").innerHTML = `
+  // 4.0.2: lô đã chọn hình (trên máy tính) thì sửa riêng chữ trong hình và chữ ngoài hình
+  const inside = s.shipMarkShape ? `
+    <label class="form-label" for="me-shipmark-in">Chữ trong hình (đổi hình trên máy tính)</label>
+    <textarea id="me-shipmark-in" rows="3" spellcheck="false" style="width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.5;padding:10px 12px;margin-bottom:10px;border:0.5px solid var(--border-md);border-radius:var(--radius-md);background:var(--bg-card)">${(s.shipMarkInside||"").replace(/&/g,"&amp;").replace(/</g,"&lt;")}</textarea>
+    <label class="form-label" for="me-shipmark">Chữ ngoài hình</label>` : "";
+  document.getElementById("m-edit-body").innerHTML = `${inside}
     <textarea id="me-shipmark" spellcheck="false" style="width:100%;min-height:200px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.5;white-space:pre;padding:10px 12px;border:0.5px solid var(--border-md);border-radius:var(--radius-md);background:var(--bg-card)">${safe}</textarea>
     <div class="form-footer" style="justify-content:space-between">
       <button type="button" class="btn" onclick="mCopyShipMark()"><i class="ti ti-copy"></i> Copy</button>
@@ -453,14 +458,17 @@ window.mEditShipMark = function(shipId) {
 
 window.mCopyShipMark = function() {
   const ta = document.getElementById("me-shipmark");
+  const ins = document.getElementById("me-shipmark-in");
+  const full = ins && window.__smJoin ? window.__smJoin(ins.value, ta.value) : ta.value;
   ta.select(); ta.setSelectionRange(0, ta.value.length);
   try { document.execCommand("copy"); } catch(e){}
-  if (navigator.clipboard) navigator.clipboard.writeText(ta.value).catch(()=>{});
+  if (navigator.clipboard) navigator.clipboard.writeText(full).catch(()=>{});
   showToast("Đã copy shipping mark!");
 };
 
 window.mSaveShipMark = async function(shipId) {
-  const ok = await saveGuard(updateDoc(doc(db,"shipments",shipId), { shipMark: document.getElementById("me-shipmark").value }), "Đã lưu shipping mark!");
+  const ok = await saveGuard(updateDoc(doc(db,"shipments",shipId), { shipMark: document.getElementById("me-shipmark").value,
+    ...(document.getElementById("me-shipmark-in") ? { shipMarkInside: document.getElementById("me-shipmark-in").value } : {}) }), "Đã lưu shipping mark!");
   if (ok) closeModal("modal-m-edit");
 };
 

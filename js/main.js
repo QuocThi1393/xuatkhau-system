@@ -1897,52 +1897,6 @@ window.saveAssignLC = async function(shipId) {
 };
 
 // ====== PACKING LIST ======
-// ====== SHIPPING MARK (ghi chú theo lô, copy được) ======
-window.openShipMark = function(shipId) {
-  const s = allShipments.find(x=>x.id===shipId);
-  if (!s) return;
-  const safe = (s.shipMark||"").replace(/&/g,"&amp;").replace(/</g,"&lt;");
-  const smSub = document.getElementById("shipmark-sub");
-  if (smSub) smSub.textContent = [[...new Set((s.orders||[]).map(o=>o.customer).filter(Boolean))].join(", "), s.port, s.invoiceNo ? "INV " + s.invoiceNo : ""].filter(Boolean).join(" · ");
-  document.getElementById("shipmark-body").innerHTML = `
-    <p class="u4-help">Gõ hoặc dán shipping mark (giữ nguyên khoảng trắng như Excel). <b>Lưu</b> theo lô, <b>Copy</b> chép cả khối.</p>
-    <textarea id="sm-text" class="u4-sm" spellcheck="false" aria-label="Shipping mark">${safe}</textarea>
-    <div class="u4-smi"><span id="sm-count"></span><span>Tab chèn khoảng cách · Ctrl+Enter lưu</span></div>
-    <div class="u4-foot">
-      <div class="u4-left"><button type="button" class="btn" id="sm-copy"><i class="ti ti-copy"></i> <span>Copy</span></button></div>
-      <button type="button" class="btn" onclick="closeModalById('modal-shipmark')">Đóng</button>
-      <button type="button" class="btn btn-primary" id="sm-save"><i class="ti ti-device-floppy"></i> Lưu</button>
-    </div>`;
-  const smTa = document.getElementById("sm-text");
-  const smCount = () => { const v = smTa.value; document.getElementById("sm-count").textContent = `${v ? v.split("\n").length : 0} dòng · ${v.length} ký tự`; };
-  smTa.addEventListener("input", smCount); smCount();
-  smTa.addEventListener("keydown", e => {
-    if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      e.preventDefault();
-      const a = smTa.selectionStart, b = smTa.selectionEnd;
-      smTa.setRangeText("\t", a, b, "end");
-      smTa.dispatchEvent(new Event("input", { bubbles:true }));
-    }
-  });
-  document.getElementById("sm-copy").addEventListener("click", () => {
-    const ta = document.getElementById("sm-text");
-    ta.select(); ta.setSelectionRange(0, ta.value.length);
-    try { document.execCommand("copy"); } catch(e){}
-    if (navigator.clipboard) navigator.clipboard.writeText(ta.value).catch(()=>{});
-    const btn = document.getElementById("sm-copy");
-    btn.classList.add("u4-done"); btn.querySelector("span").textContent = "Đã chép";
-    btn.querySelector("i").className = "ti ti-check";
-    clearTimeout(btn._t); btn._t = setTimeout(() => { btn.classList.remove("u4-done"); btn.querySelector("span").textContent = "Copy"; btn.querySelector("i").className = "ti ti-copy"; }, 1800);
-    showToast("Đã copy shipping mark!");
-  });
-  document.getElementById("sm-save").addEventListener("click", async () => {
-    if (!await saveGuard(updateDoc(doc(db,"shipments",shipId), { shipMark: document.getElementById("sm-text").value }))) return;
-    closeModal("modal-shipmark");
-    showToast("Đã lưu shipping mark!");
-  });
-  openModal("modal-shipmark");
-};
-
 // ====== 4.0: TRANG BÁO CÁO VÀ THỐNG KÊ (thay 2 cửa sổ Báo cáo + Thống kê cũ) ======
 // Gộp 1 màn 2 tab trong index.html (#report-view). Giữ nguyên id ô cũ (rp-month, rp-asof, rp-bx-from,
 // rp-bx-to, st-from, st-to) nên reportNguonThu / reportBocXep / exportStats chạy như trước.

@@ -267,7 +267,7 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
         <div class="ok2" id="lg-ok2" role="status" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9"/></svg><span>Đã gửi link tới <b id="lg-okm"></b>. Kiểm tra hộp thư, cả mục Spam.</span></div>
         <button type="button" class="btn btn-primary go2" id="lg-send"><i class="ti ti-send"></i><span>Gửi link đặt lại</span></button>
       </div>
-      <footer class="lgv">Phiên bản 4.0.1 · © 2026 Nguyen Quoc Thi</footer>
+      <footer class="lgv">Phiên bản 4.0.2 · © 2026 Nguyen Quoc Thi</footer>
     </section>
   </div>
 </div>
@@ -310,17 +310,6 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
   </div>
 </div>
 
-<!-- MODAL: Shipping Mark -->
-<div class="modal-backdrop" id="modal-shipmark">
-  <div class="modal" style="max-width:720px">
-    <div class="modal-title">
-      <span class="u4-mt"><span>Shipping Mark</span><small class="u4-sub" id="shipmark-sub"></small></span>
-      <span class="modal-close" onclick="closeModalById('modal-shipmark')"><i class="ti ti-x"></i></span>
-    </div>
-    <div id="shipmark-body"></div>
-  </div>
-</div>
-
 <!-- MODAL: Gán LC -->
 <div class="modal-backdrop" id="modal-assign-lc">
   <div class="modal" style="max-width:500px">
@@ -351,6 +340,17 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
       <span class="modal-close" onclick="closeModalById('modal-debitnote')"><i class="ti ti-x"></i></span>
     </div>
     <div id="debitnote-form-body"></div>
+  </div>
+</div>
+
+<!-- MODAL: Shipping Mark -->
+<div class="modal-backdrop" id="modal-shipmark">
+  <div class="modal" style="max-width:720px">
+    <div class="modal-title">
+      <span class="u4-mt"><span>Shipping Mark</span><small class="u4-sub" id="shipmark-sub"></small></span>
+      <span class="modal-close" onclick="closeModalById('modal-shipmark')"><i class="ti ti-x"></i></span>
+    </div>
+    <div id="shipmark-body"></div>
   </div>
 </div>
 

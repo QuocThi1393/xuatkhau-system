@@ -89,6 +89,30 @@
   .tt-mi.off:hover { background:none; }
   .tt-why { padding:0 11px 6px 32px; font-size:12px; color:var(--today); line-height:1.4; }
   .tt-prev { font-size:12px; color:var(--ink); background:var(--band); border:1px dashed var(--line2); border-radius:8px; padding:8px 10px; overflow-wrap:anywhere; }
+  /* 4.1: tỉ giá, cột ước tính, tab Ước tính chi phí */
+  .tt-rate { font:inherit; font-size:12.5px; color:var(--ink); background:var(--soft); border:1px solid transparent; border-radius:9px; padding:5px 11px; white-space:nowrap; }
+  button.tt-rate { cursor:pointer; } button.tt-rate:hover { border-color:var(--pri); }
+  .tt-rate b { font-weight:600; } .tt-rate.no { background:var(--warnbg); color:var(--warn); }
+  .uc-up { color:var(--today) !important; font-weight:600; } .uc-dn { color:var(--done) !important; font-weight:600; }
+  .uc-nn { color:var(--faint); }
+  .uc-bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; font-size:12px; color:var(--muted); }
+  .uc-bar .u4-mon span { min-width:110px; text-align:center; font-size:13px; font-weight:500; color:var(--ink); }
+  .uc-lay { display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:14px; align-items:start; }
+  .uc-box { background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow-x:auto; }
+  .uc-t { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+  .uc-t th { background:var(--band); font-size:12px; font-weight:500; color:var(--muted); text-align:left; padding:8px 12px; white-space:nowrap; }
+  .uc-t td { padding:7px 12px; border-top:1px solid var(--track); white-space:nowrap; }
+  .uc-t .r { text-align:right; } .uc-t td b { font-weight:600; } .uc-t small { color:var(--muted); font-size:12px; margin-left:4px; }
+  .uc-t .gh td { background:var(--band); font-size:12.5px; } .uc-t .gh i { margin-right:6px; vertical-align:-1px; } .uc-t .gh span { color:var(--muted); font-size:12px; margin-left:8px; }
+  .uc-t .gh.w b, .uc-t .gh.w i { color:var(--warn); } .uc-t .gh.ok b, .uc-t .gh.ok i { color:var(--done); } .uc-t .gh.n b, .uc-t .gh.n i, .uc-t .sk td { color:var(--muted); }
+  .uc-t .rw { cursor:pointer; } .uc-t .rw:hover, .uc-t .rw.on { background:var(--hover); } .uc-t .rw:focus-visible { outline:2px solid var(--pri); outline-offset:-2px; }
+  .uc-t .wh { white-space:normal; } .uc-t .wh a { margin-left:8px; font-size:12px; font-weight:500; color:var(--pri); white-space:nowrap; }
+  .uc-t .dt td { background:var(--band); white-space:normal; } .uc-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px; }
+  .uc-2 h4, .uc-by h3 { margin:0 0 6px; font-size:12px; font-weight:600; color:var(--ink); }
+  .uc-by { padding:14px 16px; } .uc-by div { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-top:1px solid var(--track); font-size:13px; } .uc-by small { color:var(--muted); margin-left:6px; font-size:12px; } .uc-by b { font-weight:600; }
+  .ts-add { display:grid; grid-template-columns:1fr 1fr auto; gap:10px; align-items:end; } .ts-add .btn { height:36px; margin-bottom:12px; }
+  .ts-h { display:flex; align-items:center; gap:12px; border-top:1px solid var(--track); padding:4px 0; font-size:13px; } .ts-h span { width:120px; color:var(--muted); } .ts-h b { font-weight:600; min-width:80px; } .ts-h em { font-style:normal; font-size:12px; color:var(--pri); background:var(--soft); border-radius:9px; padding:0 7px; } .ts-h button { margin-left:auto; }
+  @media (max-width:1100px) { .uc-lay { grid-template-columns:minmax(0,1fr); } }
   @media (max-width:1100px) { .tt-kp { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   @media (max-width:640px) { .tt-save kbd { display:none; } .tt-srch { width:100%; } }
 </style>
@@ -106,8 +130,10 @@
       <button type="button" class="tt-tab on" role="tab" aria-selected="true" data-tab="1">Thanh toán chi phí</button>
       <button type="button" class="tt-tab" role="tab" aria-selected="false" data-tab="2">Thanh lý + Nâng hạ</button>
       <button type="button" class="tt-tab" role="tab" aria-selected="false" data-tab="3">Phí CO</button>
+      <button type="button" class="tt-tab" role="tab" aria-selected="false" data-tab="4">Ước tính chi phí</button>
     </span>
     <span id="tt-from" class="tt-from" style="display:none"></span>
+    <span id="tt-rate"></span>
     <span style="flex:1"></span>
     <label class="tt-srch"><i class="ti ti-search"></i><input id="tt-search" placeholder="Tìm số INV hoặc số tờ khai" aria-label="Tìm số INV hoặc số tờ khai"></label>
     <span id="tt-dirty" class="tt-dirty" style="display:none"><i class="ti ti-point-filled"></i> Chưa lưu</span>
@@ -121,6 +147,7 @@
   <div class="tt-kp" id="tt-kp"></div>
   <div class="tt-note" id="tt-info" style="display:none"></div>
 
+  <div id="tt-est" style="display:none"></div>
   <div id="tt-grid" style="min-height:120px"></div>
 
   <div class="tt-legend">
@@ -129,6 +156,7 @@
     <span><span class="tt-sw" style="background:var(--tt-wt)"></span> Chờ TT</span>
     <span><span class="tt-sw" style="background:var(--tt-pd)"></span> Đã TT (khóa, trừ Số hóa đơn)</span>
     <span><span class="tt-sw" style="background:var(--tt-np)"></span> Không TT</span>
+    <span id="tt-lg-diff" style="display:none"><i class="ti ti-arrows-diff"></i> Chênh lệch = mọi hóa đơn của lô (gồm hãng tàu) trừ ước tính. Không tính nâng hạ, CO và dòng Không TT.</span>
     <span id="tt-lg-copy"><i class="ti ti-mouse"></i> Chuột phải vào dòng: Nhân đôi dòng (thêm bill)</span>
   </div>
 </div>
@@ -149,7 +177,8 @@ import { db } from "./js/firebase-config.js";
 import { isAdmin, isLoggedIn, canPay, onAuthChange, logout, nickname, currentUser } from "./js/auth.js";
 import { initTopbar } from "./js/topbar.js";
 import { attachMask, parseDateVN } from "./js/datefield.js";
-import { showToast, openModal, closeModal, pdfFileName, uiConfirm, uiAlert, enableModalKeys } from "./js/utils.js";
+import { showToast, openModal, closeModal, pdfFileName, uiConfirm, uiAlert, enableModalKeys, fullPort } from "./js/utils.js";
+import { UNIT_WORD, modeText, estimate, monthOf, usdAt, DEFAULT_VAT, pickAt, dmyOf as dmyIso } from "./js/tariff.js";
 enableModalKeys();
 import { collection, getDocs, doc, getDoc, setDoc, updateDoc, writeBatch }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
@@ -181,6 +210,7 @@ const STATUS = {
 };
 
 /* ================= TRẠNG THÁI TRANG ================= */
+let everyShip = [], fwdAll = [];   // 4.1: mọi lô + mọi forwarder (allShipments chỉ gồm lô đã có tờ khai)
 let allShipments = [], fwdList = [], cfg = { ...DEFAULTS };
 let docs = {};              // { docId: dữ liệu đã lưu trên Firestore }
 let rows = [], hot = null, tab = "1", loaded = false;
@@ -224,7 +254,9 @@ async function loadAll() {
     getDocs(collection(db, "forwarders")),
     getDoc(doc(db, "settings", "payment")),
   ]);
-  allShipments = shipSnap.docs.map(d => ({ id:d.id, ...d.data() })).filter(eligible);
+  everyShip = shipSnap.docs.map(d => ({ ...d.data(), id:d.id }));
+  fwdAll = fwdSnap.docs.map(d => ({ ...d.data(), id:d.id }));
+  allShipments = everyShip.filter(eligible);
   docs = {};
   paySnap.docs.forEach(d => { docs[d.id] = { id:d.id, ...d.data() }; });
   fwdList = fwdSnap.docs.map(d => d.data()).filter(f => S(f.invoiceName));
@@ -264,6 +296,8 @@ function rowsFor(t, q = "") {
   return out;
 }
 function rebuild() {
+  EST = null; ACT = null;
+  if (tab === "4") { showEstimate(); return; }
   const q = S(document.getElementById("tt-search").value).toUpperCase();
   rows = rowsFor(tab, q);
   renderGrid();
@@ -271,6 +305,43 @@ function rebuild() {
 }
 
 const curTab = () => tab;
+
+/* ================= 4.1: ƯỚC TÍNH + THỰC TRẢ CỦA LÔ ================= */
+let EST = null, ACT = null;          // nhớ tạm, xóa khi dữ liệu đổi
+function estOf(sid) {
+  if (!EST) EST = {};
+  if (!(sid in EST)) { const s = everyShip.find(x => x.id === sid); EST[sid] = s ? estimate(s, fwdAll, cfg) : null; }
+  return EST[sid];
+}
+// Dòng vừa lưu nằm trong docs mà chưa có trường id → lấy id theo khóa
+const payDocs = () => Object.entries(docs).map(([id, d]) => ({ ...d, id }));
+// Tổng mọi hóa đơn tab 1 của lô (bỏ dòng Không TT). Chưa có số tiền nào → null
+function actualOf(sid) {
+  if (!ACT) {
+    ACT = {};
+    const live = tab === "1" ? new Map(rows.map(r => [r._id, r])) : new Map();   // số đang gõ, chưa lưu
+    const add = (sid, r) => { const n = r.status === "nopay" ? "" : MONEY(r.amount); if (n !== "") ACT[sid] = (ACT[sid] || 0) + n; };
+    payDocs().forEach(d => { if (d.tab === "1" && !live.has(d.id)) add(d.id.split("__p")[0], d); });
+    live.forEach(r => add(r._sid, r));
+  }
+  return ACT[sid] ?? null;
+}
+function diffHTML(e, a) {
+  if (!e || e.total == null || a == null) return `<span class="uc-nn">—</span>`;
+  const d = a - e.total;
+  return d ? `<span class="${d > 0 ? "uc-up" : "uc-dn"}">${d > 0 ? "+" : "−"}${Math.abs(d).toLocaleString("en-US")}</span>` : "0";
+}
+function estRenderer(inst, td, row, col, prop) {
+  Handsontable.renderers.TextRenderer.apply(this, arguments);
+  const r = rows[row]; if (!r) return;
+  const e = estOf(r._sid);
+  td.style.textAlign = "right"; td.title = "";
+  if (r._seq > 0) { td.innerHTML = prop === "_est" ? `<span class="uc-nn">cùng lô</span>` : ""; return; }
+  if (prop === "_diff") { td.innerHTML = diffHTML(e, actualOf(r._sid)); return; }
+  if (!e || e.whys) { td.innerHTML = `<span class="uc-nn">chưa tính được</span>`; td.title = e ? e.whys.join(". ") : ""; }
+  else if (e.skip) td.innerHTML = `<span class="uc-nn">không TT</span>`;
+  else td.innerText = e.total.toLocaleString("en-US");
+}
 function mkRow(id, base, t) {
   const tab = t || curTab();
   const d = docs[id] || {};
@@ -340,6 +411,8 @@ const COLS = {
     { data:"invNo",    title:"Số hóa đơn",   width: 78 },
     { data:"billNo",   title:"Số bill",      width:124 },
     { data:"amount",   title:"Số tiền",      width: 86, className:"htRight" },
+    { data:"_est",     title:"Ước tính lô",  width: 90, readOnly:true, className:"htRight" },
+    { data:"_diff",    title:"Chênh lệch",   width: 84, readOnly:true, className:"htRight" },
     { data:"tkhq",     title:"Số tờ khai",   width:104, readOnly:true },
     { data:"lookup",   title:"Mã tra cứu",   width:116 },
     { data:"link",     title:"Đường link",   width:150 },
@@ -424,7 +497,7 @@ function renderGrid() {
       let editable = admin && !locked;
       // "Đã TT" khóa hết, trừ ô Số hóa đơn
       if (r.status === "paid" && key === "invNo") editable = admin;
-      if (["_stt","_content","_status","_gap","paidDate","tkhq","invoiceNo","coForm"].includes(key)) editable = false;
+      if (["_stt","_content","_status","_gap","_est","_diff","paidDate","tkhq","invoiceNo","coForm"].includes(key)) editable = false;
       if (tab === "2") {
         if (key === "feeClear") editable = admin && !locked && r.place === "Khác";
         // Khối nâng hạ chỉ mở khi hạ cont ở Cát Lái
@@ -442,6 +515,7 @@ function renderGrid() {
       if ((MONEY_COLS[tab] || []).includes(key)) p.renderer = moneyRenderer;
       if (key === "_status")  p.renderer = statusRenderer;
       if (key === "_content") p.renderer = contentRenderer;
+      if (key === "_est" || key === "_diff") p.renderer = estRenderer;
       if (key === "_stt")     p.renderer = sttRenderer;
       if (key === "paidDate") p.renderer = dateRenderer;
       return p;
@@ -492,6 +566,8 @@ function renderGrid() {
       });
       if (touched) { hot.render(); updateHeader(); }
     },
+
+    beforeRender() { ACT = null; },   // số tiền vừa đổi → cộng lại để ra chênh lệch
 
     afterOnCellMouseDown(ev, coords) {
       const k = COLS[tab][coords.col]?.data;
@@ -681,13 +757,97 @@ function copyRow() {
   showToast("Đã thêm dòng bill mới cho lô này.");
 }
 
+/* ================= 4.1: TAB ƯỚC TÍNH CHI PHÍ =================
+   Mọi lô của tháng (theo "Lô thuộc tháng"), không chờ INV hay tờ khai. Luôn tính lại từ dữ liệu, không lưu số. */
+let estMonth = todayISO().slice(0, 7), estOpen = "";
+const escH = v => S(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const money = n => Math.round(n).toLocaleString("en-US");
+const custOf = s => [...new Set((s.orders||[]).map(o => S(o.customer)).filter(Boolean))].join(" / ");
+const estDate = s => S(s.stuffingDate || s.etd);
+function estData(month) {
+  const all = everyShip.filter(s => monthOf(s) === month).sort((a,b) => estDate(a).localeCompare(estDate(b)))
+    .map(s => ({ s, e: estOf(s.id), a: actualOf(s.id) }));
+  return { all, miss: all.filter(r => r.e.whys), ok: all.filter(r => r.e.total != null), skip: all.filter(r => r.e.skip) };
+}
+function estTiles() {
+  const { all, miss, ok, skip } = estData(estMonth), cmp = ok.filter(r => r.a != null);
+  const sum = (l, f) => l.reduce((x, r) => x + f(r), 0), d = sum(cmp, r => r.a - r.e.total);
+  return [
+    [null, money(sum(ok, r => r.e.total)) + " đ", `Ước tính tháng ${estMonth.slice(5)}/${estMonth.slice(0,4)}`, `${ok.length} trên ${all.length - skip.length} lô cần trả phí đã tính được`, ""],
+    [null, miss.length + " lô", "Chưa tính được", miss.length ? "Chưa cộng vào tổng, cần bổ sung" : "", miss.length ? "w" : ""],
+    [null, skip.length + " lô", "Không thanh toán", "OCS, DHL và chuyển phát khác", ""],
+    [null, cmp.length ? `${d > 0 ? "+" : d < 0 ? "−" : ""}${money(Math.abs(d))} đ` : "—", "Chênh lệch hóa đơn", cmp.length ? `So ${cmp.length} lô đã có hóa đơn` : "Chưa lô nào có hóa đơn", d > 0 ? "neg" : cmp.length ? "ok" : ""],
+  ];
+}
+function showEstimate() {
+  if (hot) { hot.destroy(); hot = null; }
+  rows = [];
+  document.getElementById("tt-grid").innerHTML = "";
+  document.getElementById("tt-empty-f")?.remove();
+  renderEstimate(); updateHeader();
+}
+function renderEstimate() {
+  const { all, miss, ok, skip } = estData(estMonth), admin = isAdmin(), nn = t => `<span class="uc-nn">${t}</span>`;
+  const base = ({ s, e }) => `<td>${ddmm(estDate(s)) || nn("—")}</td><td><b>${escH(custOf(s)) || nn("—")}</b><small>${escH(fullPort(s.port))}</small></td>
+    <td>${escH(s.invoiceNo) || nn("chưa có INV")}</td><td>${e.fwd ? escH(e.fwd.name) : nn("—")}</td><td>${escH(s.container) || nn("—")}</td><td class="r">${e.cbm || nn("—")}</td>`;
+  const head = (cls, ic, t, n, h) => `<tr class="gh ${cls}"><td colspan="9"><i class="ti ti-${ic}"></i><b>${t}</b> · ${n} lô<span>${h}</span></td></tr>`;
+  const detail = ({ s, e }) => {
+    const inv = payDocs().filter(d => d.tab === "1" && d.id.startsWith(s.id + "__p") && d.status !== "nopay" && MONEY(d.amount) !== "").sort((a,b) => a.id < b.id ? -1 : 1);
+    const many = Object.keys(e.mode.q).length > 1;
+    return `<tr class="dt"><td colspan="9"><div class="uc-2"><div><h4>Ước tính theo biểu phí ${escH(e.fwd.name)}, ${modeText(e.mode.q)}, bảng giá từ ${dmyIso(e.from)}, VAT ${e.vat}%</h4>
+      ${e.lines.map(l => `<div class="uc-ln"><span>${escH(l.name)}${many && l.by === "cont" ? " " + l.k : ""}</span><small>${l.n} ${UNIT_WORD[l.by]} × ${l.cur === "USD" ? (+l.net.toFixed(2)) + " USD" : money(l.net)}</small><b>${money(l.amount)}</b></div>`).join("")}</div>
+      <div><h4>Hóa đơn đã nhập</h4>${inv.map(d => `<div class="uc-ln"><span>${escH(d.company) || "(chưa ghi công ty)"}</span><small>${d.invNo ? "HĐ " + escH(d.invNo) : ""}</small><b>${money(MONEY(d.amount))}</b></div>`).join("") || nn("Chưa có hóa đơn")}</div></div></td></tr>`;
+  };
+  const by = {};
+  ok.forEach(({ e }) => { const b = by[e.fwd.id] ||= { name: e.fwd.name, n: 0, v: 0 }; b.n++; b.v += e.total; });
+  const lost = everyShip.filter(s => !monthOf(s));
+  document.getElementById("tt-est").innerHTML = `
+    <div class="uc-bar"><div class="u4-mon"><button type="button" data-m="-1" aria-label="Tháng trước"><i class="ti ti-chevron-left"></i></button><span>Tháng ${estMonth.slice(5)}/${estMonth.slice(0,4)}</span><button type="button" data-m="1" aria-label="Tháng sau"><i class="ti ti-chevron-right"></i></button></div>
+      Lô có ngay ở đây khi lưu Nhập kế hoạch, theo "Lô thuộc tháng". Sửa lô, giá hay tỉ giá thì số tự tính lại.</div>
+    ${lost.length ? `<div class="tt-note"><b>${lost.length} lô chưa có tháng</b> nên không nằm trong bảng nào: ${lost.slice(0, 6).map(s => (t => admin ? `<a href="index.html#edit-ship-${encodeURIComponent(s.id)}" target="_blank" rel="noopener">${t}</a>` : t)(escH([custOf(s), s.invoiceNo].filter(Boolean).join(" · ") || "(chưa có tên)"))).join(", ")}${lost.length > 6 ? "..." : ""}</div>` : ""}
+    ${!all.length ? `<div class="uc-box"><p class="tt-empty">Chưa có lô nào trong tháng này.</p></div>` : `
+    <div class="uc-lay"><div class="uc-box"><table class="uc-t"><thead><tr><th>Ngày đóng</th><th>Khách, cảng</th><th>Số INV</th><th>Forwarder</th><th>Hình thức</th><th class="r">CBM</th><th class="r">Ước tính</th><th class="r">Hóa đơn</th><th class="r">Chênh lệch</th></tr></thead><tbody>
+      ${miss.length ? head("w", "alert-triangle", "Chưa tính được", miss.length, "Bổ sung xong, lô tự chuyển xuống nhóm Đã tính") + miss.map(r => `<tr>${base(r)}<td colspan="3" class="wh"><span class="uc-mis">${escH(r.e.whys.join(". "))}</span>${admin ? `<a href="index.html#edit-ship-${encodeURIComponent(r.s.id)}" target="_blank" rel="noopener">Sửa lô</a>` : ""}</td></tr>`).join("") : ""}
+      ${ok.length ? head("ok", "circle-check", "Đã tính", ok.length, "Bấm một dòng để xem từng loại phí") + ok.map(r => `<tr class="rw${estOpen === r.s.id ? " on" : ""}" data-id="${escH(r.s.id)}" tabindex="0" aria-expanded="${estOpen === r.s.id}">${base(r)}<td class="r">${money(r.e.total)}</td><td class="r">${r.a == null ? nn("chưa có") : money(r.a)}</td><td class="r">${diffHTML(r.e, r.a)}</td></tr>${estOpen === r.s.id ? detail(r) : ""}`).join("") : ""}
+      ${skip.length ? head("n", "ban", "Không thanh toán", skip.length, "Chuyển phát, không cộng vào tổng") + skip.map(r => `<tr class="sk">${base(r)}<td colspan="3" class="r"><span class="uc-skip">Không thanh toán</span></td></tr>`).join("") : ""}
+    </tbody></table></div>
+    <div class="uc-box uc-by"><h3>Ước tính theo forwarder</h3>${Object.values(by).sort((a,b) => b.v - a.v).map(b => `<div><span>${escH(b.name)}<small>${b.n} lô</small></span><b>${money(b.v)}</b></div>`).join("")}<div><span>Tổng</span><b>${money(ok.reduce((x, r) => x + r.e.total, 0))}</b></div></div></div>`}`;
+}
+function estClick(e) {
+  const m = e.target.closest("[data-m]");
+  if (m) {
+    const [y, mo] = estMonth.split("-").map(Number), d = new Date(y, mo - 1 + Number(m.dataset.m), 1);
+    estMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; estOpen = "";
+    renderEstimate(); updateHeader(); return;
+  }
+  const r = e.target.closest(".rw"); if (!r) return;
+  const id = r.dataset.id; estOpen = estOpen === id ? "" : id; renderEstimate();
+  [...document.querySelectorAll("#tt-est .rw")].find(x => x.dataset.id === id)?.focus();
+}
+document.getElementById("tt-est").addEventListener("click", estClick);
+document.getElementById("tt-est").addEventListener("keydown", e => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("rw")) { e.preventDefault(); estClick(e); }
+});
+// Sửa lô ở thẻ khác rồi quay lại → tải lại để số khớp ngay
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && loaded && tab === "4" && !document.querySelector(".modal-backdrop.open")) loadAll().catch(() => {});
+});
+
 /* ================= THANH TRÊN + BANNER ================= */
 function updateHeader() {
+  const est = tab === "4";
+  ["tt-grid","tt-search","tt-save"].forEach(id => { const el = document.getElementById(id); (id === "tt-search" ? el.closest("label") : el).style.display = est ? "none" : ""; });
+  document.getElementById("tt-est").style.display = est ? "" : "none";
+  document.querySelector(".tt-legend").style.display = est ? "none" : "";
+  document.getElementById("tt-lg-diff").style.display = tab === "1" ? "" : "none";
+  const usd = usdAt(cfg, todayISO()), rt = isAdmin() ? "button" : "span";
+  document.getElementById("tt-rate").innerHTML = `<${rt} class="tt-rate${usd ? "" : " no"}"${isAdmin() ? ` type="button" title="Đổi trong Cài đặt"` : ""}>Tỉ giá USD đang áp dụng: <b>${usd ? usd.toLocaleString("en-US") + " đ" : "chưa nhập"}</b></${rt}>`;
+  if (isAdmin()) document.querySelector("#tt-rate button").onclick = openSettings;
   document.getElementById("tt-dirty").style.display = dirty.size ? "" : "none";
   const fmtM = n => (Math.round(n) || 0).toLocaleString("en-US");
 
   const fr = document.getElementById("tt-from");
-  if (S(cfg.startDate)) {
+  if (S(cfg.startDate) && !est) {
     fr.style.display = "";
     fr.textContent = `Từ ${ddmm(cfg.startDate)}/${S(cfg.startDate).slice(0,4)} · ${rows.length} dòng`;
     fr.title = "Lô xuất trước ngày này không hiện. Đổi trong Cài đặt.";
@@ -709,7 +869,8 @@ function updateHeader() {
 
   // Ô tổng quan theo tab (bấm để lọc)
   let K;
-  if (tab === "1") {
+  if (est) K = estTiles();
+  else if (tab === "1") {
     const st = k => rows.filter(r => r.status === k);
     const sum = a => a.reduce((x, r) => x + (N(r.amount) || 0), 0);
     const mon = todayISO().slice(0, 7);
@@ -781,6 +942,13 @@ document.getElementById("tt-kp").addEventListener("click", e => {
 });
 
 /* ================= TẢI EXCEL ================= */
+// Ước tính + chênh lệch chỉ ghi ở dòng đầu của lô (giống trên bảng)
+function estCell(d, key) {
+  const [sid, n] = d.id.split("__p"); if (n !== "0") return "";
+  const e = estOf(sid), a = actualOf(sid);
+  if (!e || e.total == null) return "";
+  return key === "_est" ? e.total : a == null ? "" : a - e.total;
+}
 async function downloadExcel() {
   if (!window.ExcelJS) {
     await new Promise((res, rej) => {
@@ -798,13 +966,21 @@ async function downloadExcel() {
     ws.addRow(cols.map(c => c.data === "_content" ? "Nội dung chuyển khoản"
                           : c.data === "_status" ? "Tình trạng" : c.title));
     ws.getRow(1).font = { bold:true };
-    Object.values(docs).filter(d => d.tab === t).forEach(d => {
+    payDocs().filter(d => d.tab === t).forEach(d => {
       ws.addRow(cols.map(c => c.data === "_content" ? transferText(d)
                             : c.data === "_status" ? (STATUS[d.status]?.label || "Nháp")
+                            : c.data === "_est" || c.data === "_diff" ? estCell(d, c.data)
                             : (d[c.data] ?? "")));
     });
     cols.forEach((c,i) => { ws.getColumn(i+1).width = Math.max(10, Math.round(c.width/6)); });
   });
+  // 4.1: sheet ước tính của tháng đang chọn ở tab Ước tính chi phí
+  const we = wb.addWorksheet(`Uoc tinh ${estMonth.slice(5)}-${estMonth.slice(0,4)}`);
+  we.addRow(["Ngày đóng","Khách","Cảng","Số INV","Forwarder","Hình thức","CBM","Ước tính","Hóa đơn","Chênh lệch","Ghi chú"]);
+  we.getRow(1).font = { bold:true };
+  estData(estMonth).all.forEach(({ s, e, a }) => we.addRow([dmyIso(estDate(s)), custOf(s), fullPort(s.port), S(s.invoiceNo), e.fwd ? e.fwd.name : "", S(s.container), e.cbm || "",
+    e.total ?? "", a ?? "", e.total != null && a != null ? a - e.total : "", e.skip ? "Không thanh toán" : (e.whys || []).join(". ")]));
+  [11,24,16,18,16,16,8,13,13,13,40].forEach((w,i) => { we.getColumn(i+1).width = w; });
   const buf = await wb.xlsx.writeBuffer();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([buf], { type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
@@ -824,6 +1000,19 @@ function openSettings() {
     </div>
     <div class="form-group"><label class="form-label">Xem trước nội dung chuyển khoản</label>
       <div class="tt-prev" id="ts-prev"></div></div>
+    </div>
+    <div class="u4-sec"><h3><i class="ti ti-currency-dollar"></i> Tỉ giá USD và VAT (ước tính chi phí)</h3>
+    <div class="ts-add">
+      <div class="form-group"><label class="form-label" for="ts-usd">Tỉ giá mới (VND)</label><input class="form-input" id="ts-usd" inputmode="numeric" placeholder="VD: 26,300"></div>
+      <div class="form-group"><label class="form-label" for="ts-usdfrom">Áp dụng từ ngày</label><input class="form-input" type="date" id="ts-usdfrom"></div>
+      <button type="button" class="btn" id="ts-usdadd">Thêm</button>
+    </div><div id="ts-usdl"></div>
+    <div class="ts-add" style="margin-top:12px">
+      <div class="form-group"><label class="form-label" for="ts-vat">VAT mới (%)</label><input class="form-input" id="ts-vat" inputmode="decimal" placeholder="VD: 10"></div>
+      <div class="form-group"><label class="form-label" for="ts-vatfrom">Áp dụng từ ngày</label><input class="form-input" type="date" id="ts-vatfrom"></div>
+      <button type="button" class="btn" id="ts-vatadd">Thêm</button>
+    </div><div id="ts-vatl"></div>
+    <p style="font-size:12px;color:var(--muted);margin:8px 0 10px">Lô lấy tỉ giá và VAT theo ngày đóng hàng, nên thêm mức mới không làm đổi lô cũ. Lô trước ngày đầu tiên dùng mức đầu tiên.</p>
     </div>
     <div class="u4-sec"><h3><i class="ti ti-calendar"></i> Phạm vi hiện</h3>
     <div class="form-group"><label class="form-label">Chỉ hiện lô xuất từ ngày <span style="color:var(--muted);font-weight:400">(để trống = hiện hết)</span></label>
@@ -854,14 +1043,45 @@ function openSettings() {
     `${document.getElementById("ts-name").value},MST ${document.getElementById("ts-tax").value}, THANH TOAN BILL <số bill>, HD <số hóa đơn>`; };
   ["ts-name","ts-tax"].forEach(id => document.getElementById(id).addEventListener("input", prev));
   prev();
+  // 4.1: danh sách tỉ giá, VAT theo ngày áp dụng
+  const RL = {
+    usd: { list: [...(cfg.usdRates || [])], unit: " đ", ok: v => v >= 1000 && v <= 1000000, bad: "Tỉ giá phải là số tiền VND cho 1 USD, ví dụ 26,300.", num: t => MONEY(t) },
+    vat: { list: [...(cfg.vatRates && cfg.vatRates.length ? cfg.vatRates : DEFAULT_VAT)], unit: "%", ok: v => v >= 0 && v <= 30, bad: "VAT phải từ 0 đến 30%.", num: t => parseFloat(S(t).replace(",", ".")) },
+  };
+  const drawRL = k => {
+    const { list, unit } = RL[k], cur = pickAt(list, todayISO());
+    list.sort((a, b) => a.from < b.from ? 1 : -1);
+    document.getElementById(`ts-${k}l`).innerHTML = list.map((x, i) => `<div class="ts-h"><span>Từ ${dmyIso(x.from)}</span><b>${Number(x.v).toLocaleString("en-US")}${unit}</b>${x === cur ? "<em>Đang dùng</em>" : ""}
+      ${k === "vat" && list.length === 1 ? "" : `<button type="button" class="tf-x" data-i="${i}" title="Xóa mức này" aria-label="Xóa mức này"><i class="ti ti-trash"></i></button>`}</div>`).join("");
+    document.getElementById(`ts-${k}from`).value = list.length ? todayISO() : todayISO().slice(0, 8) + "01";
+  };
+  // Trả về false nếu ô đang gõ không hợp lệ; ô trống thì bỏ qua
+  const addRL = k => {
+    const el = document.getElementById(`ts-${k}`), from = document.getElementById(`ts-${k}from`).value, c = RL[k];
+    if (!S(el.value)) return true;
+    const v = c.num(el.value);
+    if (!c.ok(v)) { showToast(c.bad, 4000); el.focus(); return false; }
+    if (!from) { showToast("Chọn ngày áp dụng trước."); return false; }
+    c.list = [...c.list.filter(x => x.from !== from), { from, v }];
+    el.value = ""; drawRL(k); return true;
+  };
+  ["usd","vat"].forEach(k => {
+    drawRL(k);
+    document.getElementById(`ts-${k}add`).addEventListener("click", () => addRL(k));
+    document.getElementById(`ts-${k}l`).addEventListener("click", e => {
+      const b = e.target.closest("[data-i]"); if (b) { RL[k].list.splice(+b.dataset.i, 1); drawRL(k); }
+    });
+  });
   document.getElementById("ts-save").addEventListener("click", async () => {
+    if (!addRL("usd") || !addRL("vat")) return;   // đã gõ mà quên bấm Thêm thì thêm luôn
     const nc = { startDate:document.getElementById("ts-from").value.trim(),
                  payerName:document.getElementById("ts-name").value.trim(),
                  payerTax:document.getElementById("ts-tax").value.trim(),
                  nhName:document.getElementById("ts-nhname").value.trim(),
                  nhLink:document.getElementById("ts-nhlink").value.trim(),
                  coFee:N(document.getElementById("ts-cofee").value) ?? DEFAULTS.coFee,
-                 coLink:document.getElementById("ts-colink").value.trim() };
+                 coLink:document.getElementById("ts-colink").value.trim(),
+                 usdRates:RL.usd.list, vatRates:RL.vat.list };
     try { await setDoc(doc(db,"settings","payment"), nc, { merge:true }); cfg = { ...cfg, ...nc };
           closeModal("modal-tt-settings"); rebuild(); showToast("Đã lưu cài đặt!"); }
     catch (e) { uiAlert("Không lưu được: " + (e.message||e), { title: "Lỗi" }); }
@@ -922,7 +1142,8 @@ onAuthChange(async user => {
     try { await loadAll(); }
     catch (e) { document.getElementById("tt-grid").innerHTML =
       `<p style="color:var(--red-text);font-size:13px;padding:16px">Không tải được dữ liệu: ${e.message || e}</p>`; }
-  } else { renderGrid(); updateHeader(); }
+  } else if (tab === "4") rebuild();
+  else { renderGrid(); updateHeader(); }
 });
 </script>
 </body>

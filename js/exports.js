@@ -58,8 +58,10 @@ window.openSI = async function(shipId) {
     } catch(e){}
   }
 
+  // 4.1: forwarder chọn ở cửa sổ Sửa lô (nếu có) được ưu tiên
+  const lotFwd = allFwd.some(f=>f.id===s.forwarderId) ? s.forwarderId : "";
   const def = {
-    forwarderId: existing.forwarderId || (matchedFwd.length===1 ? matchedFwd[0].id : (matchedFwd.find(f=>f.id===tpl.forwarderId) ? tpl.forwarderId : "")),
+    forwarderId: lotFwd || existing.forwarderId || (matchedFwd.length===1 ? matchedFwd[0].id : (matchedFwd.find(f=>f.id===tpl.forwarderId) ? tpl.forwarderId : "")),
     attnText: existing.attnText || tpl.attnText || "",
     shipperText: existing.shipperText || tpl.shipperText || SI_DEFAULT_SHIPPER,
     consigneeText: existing.consigneeText || tpl.consigneeText || cust.consignee || "",
@@ -77,7 +79,7 @@ window.openSI = async function(shipId) {
   }
 
   const fwdOptionsHTML = allFwd.map(f=>`<option value="${f.id}" ${def.forwarderId===f.id?"selected":""}>${f.name}</option>`).join("");
-  const fwdBlockHTML = matchedFwd.length === 1
+  const fwdBlockHTML = matchedFwd.length === 1 && (!lotFwd || lotFwd === matchedFwd[0].id)
     ? `<input type="hidden" id="si-forwarder" value="${matchedFwd[0].id}">
        <div class="u4-auto"><i class="ti ti-truck"></i><span>${matchedFwd[0].name}</span><em><i class="ti ti-link"></i> Tự chọn theo khách</em></div>`
     : `<select class="form-select" id="si-forwarder">
@@ -175,7 +177,8 @@ window.saveSI = async function(shipId) {
   }
   si.toText = fwdInfo;
 
-  await updateDoc(doc(db,"shipments",shipId), { si });
+  // 4.1: forwarder chọn ở SI cũng là forwarder của lô (ước tính chi phí dùng chung)
+  await updateDoc(doc(db,"shipments",shipId), { si, ...(si.forwarderId ? { forwarderId: si.forwarderId } : {}) });
   closeModal("modal-si");
   showToast("Đã lưu thông tin SI!");
   renderSIPrint({ ...s, si });

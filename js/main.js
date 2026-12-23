@@ -2,8 +2,9 @@ import { db } from "./firebase-config.js";
 import { isAdmin, isGuest, isLoggedIn, loginUser, logout, onAuthChange, perms, canEditAnyCol, nickname, resetPassword } from "./auth.js";
 import { initTopbar, updateWheelEvents, updateSidebarStats, updateFabWarnings } from "./topbar.js";
 import { showToast, formatDate, fullPort, getProgress, getStatus, progColor, CHECKLIST_STEPS, openModal, closeModal, pdfFileName, siCustomerName, normName, findCustomerByName, saveGuard, loadLcCustomers, uiConfirm, uiAlert, uiPrompt, uiDialog } from "./utils.js";
+import { UNIT_WORD, modeText, forwarderOf, estimate, dmyOf } from "./tariff.js";
 import {
-  collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy, setDoc, writeBatch, getDocs
+  collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy, setDoc, writeBatch, getDocs, getDoc
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 window.closeModalById = closeModal;
@@ -354,6 +355,12 @@ document.addEventListener("keydown", e => {
 // ----- Parse từ bảng import thành các lô -----
 let parsedPlan = [];
 
+// 4.1: ngày không ghi năm → lấy năm gần hôm nay nhất (nhập kế hoạch tháng 1 trong tháng 12 → năm sau)
+function nearestYear(mo, day) {
+  const now = new Date(), y = now.getFullYear();
+  return [y - 1, y, y + 1].reduce((a, b) =>
+    Math.abs(new Date(b, mo - 1, day) - now) < Math.abs(new Date(a, mo - 1, day) - now) ? b : a);
+}
 function parseDate2(str) {
   if (!str) return "";
   str = String(str).trim();
@@ -361,15 +368,15 @@ function parseDate2(str) {
   let m = str.match(/^(\d{1,2})[-/](\d{1,2})(?:[-/](\d{2,4}))?$/);
   if (m) {
     const mo = m[1], day = m[2];
-    const y = m[3] ? (m[3].length===2 ? "20"+m[3] : m[3]) : new Date().getFullYear();
+    const y = m[3] ? (m[3].length===2 ? "20"+m[3] : m[3]) : nearestYear(+mo, +day);
     return `${y}-${mo.padStart(2,"0")}-${day.padStart(2,"0")}`;
   }
-  // "05-Jul" dạng
-  m = str.match(/^(\d{1,2})[-\s]([A-Za-z]{3})/);
+  // "05-Jul", "05-Jul-2027", "05-Jul-27" dạng
+  m = str.match(/^(\d{1,2})[-\s]([A-Za-z]{3})[A-Za-z]*(?:[-\s,]+(\d{4}|\d{2}))?/);
   if (m) {
     const months = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
     const mo = months[m[2].toLowerCase()];
-    if (mo) return `${new Date().getFullYear()}-${String(mo).padStart(2,"0")}-${m[1].padStart(2,"0")}`;
+    if (mo) return `${m[3] ? (m[3].length===2 ? "20"+m[3] : m[3]) : nearestYear(mo, +m[1])}-${String(mo).padStart(2,"0")}-${m[1].padStart(2,"0")}`;
   }
   return str;
 }
@@ -1115,6 +1122,44 @@ document.getElementById("btn-save-edit-orders").addEventListener("click", async 
   showToast(`Đã lưu ${data.length} đơn hàng!`);
 });
 
+// ====== 4.1: FORWARDER CỦA LÔ + ƯỚC TÍNH CHI PHÍ (dùng trong cửa sổ Sửa lô) ======
+let editShipFormOf = null;
+async function loadTariffData() {
+  const [f, c] = await Promise.all([getDocs(collection(db,"forwarders")), getDoc(doc(db,"settings","payment"))]);
+  return {
+    fwds: f.docs.map(d => ({ ...d.data(), id: d.id })).sort((a,b) => String(a.name||"").localeCompare(String(b.name||""))),
+    cfg: c.exists() ? c.data() : {},
+  };
+}
+function drawShipEstimate(s, e) {
+  const nf = n => Math.round(n).toLocaleString("en-US");
+  const row = (ok, label, text) => `<div class="${ok?"":"no"}"><i class="ti ti-${ok?"circle-check":"alert-triangle"}"></i><span>${label}</span><b>${lhEsc(text)}</b></div>`;
+  const sel = document.getElementById("es-fwd"), n = e.linked.length;
+  sel.classList.toggle("uc-need", !s.forwarderId && !e.skip);
+  document.getElementById("es-fwd-hint").textContent = e.skip ? "Hàng chuyển phát không cần chọn forwarder."
+    : n > 1 ? `Khách này liên kết ${n} forwarder (${e.linked.map(f=>f.name).join(", ")}), web không tự đoán.`
+    : n === 1 ? "Tự điền vì khách chỉ có 1 forwarder. Sửa được. SI dùng chung ô này."
+    : "Khách này chưa liên kết forwarder nào. Chọn tay, hoặc liên kết ở trang Forwarder.";
+  const box = document.getElementById("es-est");
+  if (e.skip) {
+    box.innerHTML = `<div class="uc-ck">${row(true, "Hình thức xuất", `${e.skip}, chuyển phát`)}</div><p style="margin:6px 0 10px"><span class="uc-skip">Không thanh toán</span></p>`;
+    return;
+  }
+  const picked = s.forwarderId ? e.fwd : null;   // ô để trống = coi như chưa chọn
+  const keys = Object.keys(e.mode.q || {});
+  const missOf = k => (e.miss || []).filter(x => x.kind === k).map(x => x.text);
+  const noTariff = picked ? missOf("fee") : [], other = missOf("data");
+  box.innerHTML = `<div class="uc-ck">
+      ${row(!e.mode.why, "Hình thức xuất", e.mode.why || modeText(e.mode.q))}
+      ${row(!!picked, "Forwarder", picked ? picked.name : "Chưa chọn")}
+      ${row(picked && keys.length && e.date && !noTariff.length, "Biểu phí", noTariff.length ? noTariff.join(". ") : picked && keys.length && e.date ? `${picked.name} · ${keys.join(" + ")} · từ ${dmyOf(e.from)}` : "Chưa xác định được bảng phí")}
+      ${other.map(w => row(false, "Dữ liệu", w)).join("")}
+    </div>` + (e.whys || !picked
+    ? `<p style="margin:6px 0 10px"><span class="uc-mis"><i class="ti ti-alert-triangle"></i>Chưa tính được</span></p>`
+    : `<div class="uc-ls">${e.lines.map(l => `<div class="uc-ln"><span>${lhEsc(l.name)}${keys.length>1 && l.by==="cont" ? " " + l.k : ""}</span><small>${l.n} ${UNIT_WORD[l.by]} × ${l.cur==="USD" ? (+l.net.toFixed(2)) + " USD" : nf(l.net)}</small><b>${nf(l.amount)}</b></div>`).join("")}
+        <div class="uc-ln t"><span>Tổng đã có VAT ${e.vat}%</span><b>${nf(e.total)} đ</b></div></div>`);
+}
+
 // ====== SỬA THÔNG TIN LÔ ======
 window.openEditShipment = function(id) {
   const s = allShipments.find(x=>x.id===id);
@@ -1123,6 +1168,7 @@ window.openEditShipment = function(id) {
   const esSub = document.getElementById("edit-shipment-sub");
   if (esSub) esSub.textContent = [esCust, s.port, s.invoiceNo ? "INV " + s.invoiceNo : ""].filter(Boolean).join(" · ");
   const esAir = /AIR/i.test(s.container||"");
+  const esToken = editShipFormOf = {};   // mỗi lần mở 1 dấu riêng: dữ liệu tải chậm không đổ nhầm sang lô khác
   document.getElementById("edit-shipment-body").innerHTML = `
     <form id="form-edit-ship">
       <div class="u4-sec"><h3><i class="ti ti-calendar-event"></i> Lịch trình</h3>
@@ -1146,6 +1192,12 @@ window.openEditShipment = function(id) {
           <div class="form-group"><label class="form-label" for="es-vessel">Tên tàu / Hãng bay</label><input class="form-input" id="es-vessel" value="${s.vessel||""}"></div>
           <div class="form-group"><label class="form-label" for="es-booking" id="es-booking-lb">${esAir ? "Số AWB" : "Số Booking"}</label><input class="form-input" id="es-booking" value="${s.booking||""}" placeholder="SITSGYKW506862"></div>
         </div>
+        <div class="form-group"><label class="form-label" for="es-fwd">Forwarder</label>
+          <select class="form-select" id="es-fwd" disabled><option value="">Đang tải...</option></select>
+          <div class="field-hint" id="es-fwd-hint"></div></div>
+      </div>
+      <div class="u4-sec"><h3><i class="ti ti-calculator"></i> Ước tính chi phí forwarder</h3>
+        <div id="es-est"></div>
       </div>
       <div class="u4-sec"><h3><i class="ti ti-container"></i> Container <small id="es-cont-cnt"></small></h3>
         <div id="es-cont-note" class="u4-lock" style="display:none"><i class="ti ti-lock"></i> Phương thức này không dùng container, danh sách đã khóa.</div>
@@ -1234,9 +1286,38 @@ window.openEditShipment = function(id) {
       invoiceNo: document.getElementById("es-invoice").value.trim()||null,
       invoiceDate: document.getElementById("es-invdate").value||null,
       tkhq: document.getElementById("es-tkhq").value.trim()||null,
+      // 4.1: chưa tải xong danh sách forwarder thì không đụng tới
+      ...(esFwds ? { forwarderId: document.getElementById("es-fwd").value||null } : {}),
     });
     closeModal("modal-edit-shipment");
     showToast("Đã cập nhật lô hàng!");
+  });
+
+  // 4.1: chọn forwarder + kiểm tra liên kết + ước tính (tính lại ngay khi đổi ô liên quan)
+  let esFwds = null, esCfg = {};
+  const esEstimate = () => {
+    if (!esFwds || !document.getElementById("es-fwd")) return;
+    const v = x => document.getElementById(x).value.trim();
+    // si: null để ô đang chọn trống thì không lấy lại forwarder cũ của SI
+    const cur = { ...s, si: null, container: v("es-container"), stuffingDate: v("es-stuffing"), etd: v("es-etd"), forwarderId: v("es-fwd") };
+    drawShipEstimate(cur, estimate(cur, esFwds, esCfg));
+  };
+  loadTariffData().then(d => {
+    const sel = document.getElementById("es-fwd");
+    if (!sel || !sel.isConnected || editShipFormOf !== esToken) return;
+    esFwds = d.fwds; esCfg = d.cfg;
+    const w = forwarderOf(s, esFwds), lk = new Set(w.linked.map(f => f.id));
+    sel.innerHTML = `<option value="">— Chọn forwarder —</option>` + esFwds.map(f =>
+      `<option value="${f.id}">${lhEsc(f.name)}${lk.has(f.id) ? " (đã liên kết với khách)" : ""}</option>`).join("");
+    sel.value = w.fwd ? w.fwd.id : "";
+    sel.disabled = false;
+    esEstimate();
+  }).catch(err => {
+    const h = document.getElementById("es-fwd-hint");
+    if (h && editShipFormOf === esToken) h.textContent = "Không tải được forwarder: " + (err.message || err);
+  });
+  ["es-container","es-stuffing","es-etd","es-fwd"].forEach(x => {
+    ["input","change"].forEach(t => document.getElementById(x).addEventListener(t, esEstimate));
   });
 
   // 3.2b: cảnh báo Số TKHQ ngay khi gõ (chỉ cảnh báo, vẫn cho lưu)
@@ -3393,6 +3474,15 @@ onAuthChange(user => {
     } else if (location.hash === "#stats" && !isGuest()) {
       history.replaceState(null, "", location.pathname);
       setTimeout(() => showReportView("tk"), 600);
+    } else if (location.hash.startsWith("#edit-ship-")) {
+      // 4.1: từ tab Ước tính chi phí bấm "Sửa lô" → chờ lô tải xong rồi mở cửa sổ Sửa lô
+      const shipId = decodeURIComponent(location.hash.slice(11));
+      history.replaceState(null, "", location.pathname);
+      let tries = 0;
+      const t = setInterval(() => {
+        if (allShipments.some(x => x.id === shipId)) { clearInterval(t); if (isAdmin()) openEditShipment(shipId); }
+        else if (++tries > 40) { clearInterval(t); showToast("Không tìm thấy lô hàng này."); }
+      }, 250);
     } else if (location.hash.startsWith("#kh-")) {
       // 4.0: từ trang Khách hàng "Xem tất cả lô của khách" → danh sách lô, tất cả tháng, lọc theo khách
       const name = decodeURIComponent(location.hash.slice(4));

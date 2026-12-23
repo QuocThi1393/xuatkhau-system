@@ -1,0 +1,126 @@
+// ====== 4.1: BIỂU PHÍ FORWARDER + ƯỚC TÍNH CHI PHÍ LÔ HÀNG ======
+// Dùng chung cho trang Forwarder (nhập biểu phí), cửa sổ Sửa lô và trang Thanh toán, để mọi nơi ra cùng 1 số.
+// File này chỉ tính toán: không đọc/ghi Firestore, không đụng giao diện.
+//
+// Dữ liệu:
+//   forwarders/{id}.tariffs = [{ from:"YYYY-MM-DD", rows:{ AIR:[phí], LCL:[], "20F":[], "40F":[], KNQ:[] } }]
+//     phí = { name, by:"lot"|"cbm"|"cont", cur:"VND"|"USD", price, inc }   inc = true: price đã gồm VAT
+//   settings/payment.usdRates, vatRates = [{ from:"YYYY-MM-DD", v:số }]
+//   shipments/{id}.forwarderId = forwarder của lô (chưa có thì lấy theo SI, rồi theo khách liên kết)
+
+import { normName } from "./utils.js";
+
+export const TARIFF_MODES = ["AIR", "LCL", "20F", "40F", "KNQ"];
+export const TARIFF_UNITS = { lot: "Theo lô", cbm: "Theo CBM", cont: "Theo cont" };
+export const UNIT_WORD = { lot: "lô", cbm: "CBM", cont: "cont" };
+// Cách tính cho phép ở từng bảng
+export const UNITS_OF = { AIR: ["lot","cbm"], LCL: ["lot","cbm"], "20F": ["lot","cont"], "40F": ["lot","cont"], KNQ: ["lot","cbm","cont"] };
+export const DEFAULT_VAT = [{ from: "2025-07-01", v: 8 }];
+
+const COURIER = /\b(OCS|DHL|FEDEX|EMS|UPS|TNT|CPN)\b/;
+const S = v => String(v == null ? "" : v).trim();
+export const dmyOf = iso => S(iso).split("-").reverse().join("/");
+
+// Mục đang áp dụng vào ngày d trong danh sách có "from" (null nếu d trước mục đầu tiên)
+export function pickAt(list, d) {
+  let best = null;
+  (list || []).forEach(x => { if (x && x.from && x.from <= d && (!best || x.from > best.from)) best = x; });
+  return best;
+}
+// Tỉ giá, VAT: ngày trước mốc đầu tiên thì dùng mốc đầu tiên
+function valueAt(list, d) {
+  const x = pickAt(list, d) || [...(list || [])].filter(r => r && r.from).sort((a, b) => a.from < b.from ? -1 : 1)[0];
+  return x ? Number(x.v) : null;
+}
+export const usdAt = (cfg, d) => valueAt(cfg && cfg.usdRates, d);
+export const vatAt = (cfg, d) => valueAt(cfg && cfg.vatRates && cfg.vatRates.length ? cfg.vatRates : DEFAULT_VAT, d);
+
+// [giá chưa VAT, giá đã VAT]
+export function bothPrices(fee, vat) {
+  const k = 1 + vat / 100, p = Number(fee.price) || 0;
+  return fee.inc ? [p / k, p] : [p, p * k];
+}
+
+// Đọc ô "Phương thức vận chuyển": 20F*1, 1x20GP, 40HC*2, 20F*1 + 40HC*1, LCL, AIR, KNQ, OCS...
+//   { q:{ "20F":1, "40F":1 } } | { skip:"DHL" } | { why:"lý do" }
+export function readMode(raw, containers = []) {
+  const t = S(raw).toUpperCase().replace(/×/g, "X");
+  if (!t) return { why: "Chưa có hình thức xuất" };
+  const bad = { why: `Sai định dạng hình thức "${S(raw)}"` };
+  const cp = t.match(COURIER);
+  if (cp) return { skip: cp[1] };
+  const n = {};
+  const rest = t.replace(/(?:(?<!\d)(\d{1,2})\s*[X*]\s*)?(?<!\d)(20|40)(?!\d)\s*(?:'|[A-WYZ]{1,4})?(?:\s*[X*]\s*(\d{1,2})(?!\d))?/g, (_, a, size, b) => {
+    n[size + "F"] = (n[size + "F"] || 0) + Number(a || b || 1);
+    return " ";
+  });
+  const conts = Object.values(n);
+  if (conts.includes(0)) return bad;
+  const has = ["AIR", "LCL", "KNQ"].filter(k => rest.includes(k));
+  if (has.length > 1) return bad;
+  // KNQ: số cont lấy trong ô phương thức ("KNQ 40HC*1"), không có thì theo danh sách container
+  if (has[0] === "KNQ") return { q: { KNQ: conts.reduce((x, y) => x + y, 0) || (containers || []).length } };
+  if (conts.length) return rest.replace(/[\s+,;/&]/g, "") ? bad : { q: n };
+  return has.length ? { q: { [has[0]]: 1 } } : bad;
+}
+export function modeText(q) {
+  return Object.entries(q || {}).map(([k, v]) => k.endsWith("F") ? `${v} cont ${k}` : k).join(" + ");
+}
+
+// Khách của lô → các forwarder đã liên kết (theo tên, giống SI)
+export function linkedForwarders(ship, fwds) {
+  const names = new Set((ship.orders || []).map(o => normName(o.customer)).filter(Boolean));
+  return (fwds || []).filter(f => (f.customers || []).some(c => names.has(normName(c))));
+}
+// Forwarder của lô: { fwd, linked, auto }. auto = tự nhận vì khách chỉ có 1 forwarder
+export function forwarderOf(ship, fwds) {
+  const byId = id => id ? (fwds || []).find(f => f.id === id) : null;
+  const linked = linkedForwarders(ship, fwds);
+  const fwd = byId(ship.forwarderId) || byId(ship.si && ship.si.forwarderId);
+  if (fwd) return { fwd, linked, auto: false };
+  return { fwd: linked.length === 1 ? linked[0] : null, linked, auto: linked.length === 1 };
+}
+
+export const monthOf = s => S(s.period) || S(s.stuffingDate || s.etd).slice(0, 7);
+export const cbmOf = s => Math.round((s.orders || []).reduce((a, o) => a + (parseFloat(o.cbm) || 0), 0) * 100) / 100;
+
+// Ước tính 1 lô, tiền VND đã gồm VAT.
+//   { total, lines, ... } | { skip, ... } | { whys:[lý do], miss, ... } — thiếu dữ liệu thì báo, không bao giờ tính là 0 đồng
+export function estimate(ship, fwds, cfg) {
+  const mode = readMode(ship.container, ship.containers), who = forwarderOf(ship, fwds), cbm = cbmOf(ship);
+  const date = S(ship.stuffingDate || ship.etd);
+  const out = { mode, ...who, cbm, date, vat: vatAt(cfg, date) };
+  if (mode.skip) return { ...out, skip: mode.skip };
+  const miss = [], whys = [], q = mode.q || {}, keys = Object.keys(q);
+  // miss: lý do kèm loại (mode, fwd, fee, data) để cửa sổ Sửa lô đặt đúng dòng
+  const need = (kind, text) => { miss.push({ kind, text }); whys.push(text); };
+  if (mode.why) need("mode", mode.why);
+  if (!who.fwd) need("fwd", who.linked.length > 1 ? `Khách có ${who.linked.length} forwarder, cần chọn 1` : "Chưa liên kết forwarder");
+  if (!date) need("data", "Chưa có ngày đóng hàng và ETD");
+  const lines = [];
+  if (who.fwd && date && keys.length) {
+    const name = who.fwd.name, all = who.fwd.tariffs || [], ver = pickAt(all, date);
+    const rowsOf = k => (ver && ver.rows && ver.rows[k]) || [];
+    const none = keys.filter(k => !rowsOf(k).length);
+    out.from = ver ? ver.from : "";
+    if (none.length) need("fee", !ver && all.length
+      ? `${name} chưa có bảng giá cho ngày ${dmyOf(date)}`
+      : `${name} chưa có biểu phí ${none.join(", ")}`);
+    const fees = keys.flatMap(k => rowsOf(k).map(r => ({ ...r, k })));
+    const usd = usdAt(cfg, date);
+    fees.filter(r => !(Number(r.price) > 0)).forEach(r => need("fee", `${name} ${r.k}: "${r.name}" chưa có giá`));
+    if (fees.some(r => r.by === "cbm") && !(cbm > 0)) need("data", "Chưa có CBM");
+    if (fees.some(r => r.by === "cont" && !(q[r.k] > 0))) need("data", "Chưa rõ số cont");
+    if (fees.some(r => r.cur === "USD") && !(usd > 0)) need("data", "Chưa nhập tỉ giá USD");
+    if (!whys.length) fees.forEach(r => {
+      const n = r.by === "cbm" ? cbm : r.by === "cont" ? q[r.k] : 1;
+      const [net, gross] = bothPrices(r, out.vat);
+      const ln = { name: r.name, k: r.k, by: r.by, cur: r.cur, n, net, amount: Math.round(gross * n * (r.cur === "USD" ? usd : 1)) };
+      // Lô có cả 20F và 40F: phí theo lô trùng tên (Bill, AFR...) chỉ tính 1 lần, lấy mức cao hơn
+      const i = r.by === "lot" ? lines.findIndex(x => x.by === "lot" && x.k !== r.k && normName(x.name) === normName(r.name)) : -1;
+      if (i < 0) lines.push(ln); else if (ln.amount > lines[i].amount) lines[i] = ln;
+    });
+  }
+  if (whys.length) return { ...out, whys, miss };
+  return { ...out, lines, total: lines.reduce((a, l) => a + l.amount, 0) };
+}

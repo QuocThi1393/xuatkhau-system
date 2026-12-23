@@ -48,6 +48,8 @@
   .tt-chip.waiting{ background:var(--warn); color:var(--on-pri, #fff); }
   .tt-chip.paid   { background:var(--done); color:var(--on-pri, #fff); }
   .tt-chip.nopay  { border:1px solid var(--line); color:var(--faint); }
+  .tt-act button { border:0; background:none; padding:0 2px; height:18px; line-height:18px; font-size:13px; color:var(--pri); cursor:pointer; }
+  .tt-act .del { color:var(--today); }
   .tt-ct i { color: var(--faint); margin-right: 3px; }
 
   .tt-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
@@ -129,7 +131,7 @@
     <span><span class="tt-sw" style="background:var(--tt-wt)"></span> Chờ TT</span>
     <span><span class="tt-sw" style="background:var(--tt-pd)"></span> Đã TT (khóa, trừ Số hóa đơn)</span>
     <span><span class="tt-sw" style="background:var(--tt-np)"></span> Không TT</span>
-    <span id="tt-lg-copy"><i class="ti ti-mouse"></i> Chuột phải vào dòng: Nhân đôi dòng (thêm bill)</span>
+    <span id="tt-lg-copy"><i class="ti ti-copy"></i> Nút copy ở cuối dòng (hoặc chuột phải): thêm hóa đơn cho cùng lô</span>
   </div>
 </div>
 
@@ -151,7 +153,7 @@ import { initTopbar } from "./js/topbar.js";
 import { attachMask, parseDateVN } from "./js/datefield.js";
 import { showToast, openModal, closeModal, pdfFileName, uiConfirm, uiAlert, enableModalKeys } from "./js/utils.js";
 enableModalKeys();
-import { collection, getDocs, doc, getDoc, setDoc, updateDoc, writeBatch }
+import { collection, getDocs, doc, getDoc, setDoc, updateDoc, writeBatch, runTransaction }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 initTopbar("thanhtoan");
@@ -185,7 +187,7 @@ let allShipments = [], fwdList = [], cfg = { ...DEFAULTS };
 let docs = {};              // { docId: dữ liệu đã lưu trên Firestore }
 let rows = [], hot = null, tab = "1", loaded = false;
 let FIL = "all";            // 4.0: ô tổng quan đang lọc (theo tab)
-const dirty = new Set();    // docId có thay đổi chưa lưu
+const dirty = new Map();    // docId → dòng có thay đổi chưa lưu (giữ cả khi tìm kiếm làm dòng ẩn đi)
 
 /* ================= TIỆN ÍCH ================= */
 const S = v => String(v == null ? "" : v).trim();
@@ -250,8 +252,7 @@ function rowsFor(t, q = "") {
     const base = { _sid:s.id, invoiceNo:S(s.invoiceNo), tkhq:S(s.tkhq) };
     if (t === "1") {
       // Dòng gốc + các dòng đã copy (bill thứ 2, thứ 3...)
-      const ids = Object.keys(docs).filter(id => id.startsWith(`${s.id}__p`)).sort();
-      const seqs = ids.length ? ids.map(id => +id.split("__p")[1]).sort((a,b)=>a-b) : [0];
+      const seqs = seqsOf(s.id);
       if (!seqs.includes(0)) seqs.unshift(0);
       seqs.forEach(n => out.push(mkRow(`${s.id}__p${n}`, { ...base, _seq:n }, t)));
     } else if (t === "2") {
@@ -263,6 +264,11 @@ function rowsFor(t, q = "") {
   if (out.length > ROW_LIMIT) out = out.slice(0, ROW_LIMIT);
   return out;
 }
+// Số thứ tự các dòng __pN của lô: đã lưu + mới copy chưa lưu
+function seqsOf(sid) {
+  const ids = new Set([...Object.keys(docs), ...dirty.keys()].filter(id => id.startsWith(`${sid}__p`)));
+  return [...ids].map(id => +id.split("__p")[1]).sort((a,b) => a - b);
+}
 function rebuild() {
   const q = S(document.getElementById("tt-search").value).toUpperCase();
   rows = rowsFor(tab, q);
@@ -272,6 +278,7 @@ function rebuild() {
 
 const curTab = () => tab;
 function mkRow(id, base, t) {
+  if (dirty.has(id)) return dirty.get(id);   // đang sửa dở: dùng lại, không dựng từ bản đã lưu
   const tab = t || curTab();
   const d = docs[id] || {};
   const r = { _id:id, ...base, status: d.status || "draft",
@@ -347,6 +354,7 @@ const COLS = {
     { data:"invoiceNo",title:"Số INV",       width:104, readOnly:true },
     { data:"taxCode",  title:"Mã số thuế",   width: 94 },
     { data:"note",     title:"Ghi chú",      width:112 },   // 4.0: Ghi chú ra cuối (cả file Excel)
+    { data:"_act",     title:"",             width: 48, readOnly:true },   // 4.1: nút copy / xóa dòng copy, chỉ admin
   ],
   "2": [
     { data:"invoiceNo",title:"Số INV",       width:110, readOnly:true },
@@ -388,12 +396,13 @@ function renderGrid() {
   }
   el.innerHTML = "";
   const admin = isAdmin();
-  const cols = COLS[tab].map(c => c.data === "company" ? { ...c, source: fwdList.map(f => f.invoiceName) } : { ...c });
+  const defs = COLS[tab].filter(c => c.data !== "_act" || admin);
+  const cols = defs.map(c => c.data === "company" ? { ...c, source: fwdList.map(f => f.invoiceName) } : { ...c });
 
   hot = new Handsontable(el, {
     data: rows,
     columns: cols,
-    colHeaders: COLS[tab].map(c => c.title),
+    colHeaders: defs.map(c => c.title),
     // Tab 2: tiêu đề 2 tầng Thanh lý | Nâng hạ
     nestedHeaders: tab === "2" ? [
       [{ label:"Thanh lý", colspan:8 }, "", { label:"Nâng hạ (chỉ khi hạ cont ở Cát Lái)", colspan:6 }],
@@ -414,7 +423,7 @@ function renderGrid() {
     manualColumnResize: true,
     fillHandle: { direction:"vertical", autoInsertRow:false },
     outsideClickDeselects: false,
-    contextMenu: (tab === "1" && admin) ? { items: { copyRow: { name:"Nhân đôi dòng (thêm bill)", callback: copyRow } } } : false,
+    contextMenu: (tab === "1" && admin) ? { items: { copyRow: { name:"Copy dòng (thêm hóa đơn)", callback: () => copyRow(hot.getSelectedLast()?.[0]) } } } : false,
     licenseKey: "non-commercial-and-evaluation",
 
     cells(row, col) {
@@ -424,7 +433,7 @@ function renderGrid() {
       let editable = admin && !locked;
       // "Đã TT" khóa hết, trừ ô Số hóa đơn
       if (r.status === "paid" && key === "invNo") editable = admin;
-      if (["_stt","_content","_status","_gap","paidDate","tkhq","invoiceNo","coForm"].includes(key)) editable = false;
+      if (["_stt","_content","_status","_gap","_act","paidDate","tkhq","invoiceNo","coForm"].includes(key)) editable = false;
       if (tab === "2") {
         if (key === "feeClear") editable = admin && !locked && r.place === "Khác";
         // Khối nâng hạ chỉ mở khi hạ cont ở Cát Lái
@@ -443,6 +452,7 @@ function renderGrid() {
       if (key === "_status")  p.renderer = statusRenderer;
       if (key === "_content") p.renderer = contentRenderer;
       if (key === "_stt")     p.renderer = sttRenderer;
+      if (key === "_act")     p.renderer = actRenderer;
       if (key === "paidDate") p.renderer = dateRenderer;
       return p;
     },
@@ -488,13 +498,18 @@ function renderGrid() {
         }
         if (prop === "billNo" || prop === "invNo") r._content = transferText(r);
         if (prop === "noCO") r.coFee = newV ? 0 : cfg.coFee;
-        dirty.add(r._id); touched = true;
+        dirty.set(r._id, r); touched = true;
       });
       if (touched) { hot.render(); updateHeader(); }
     },
 
     afterOnCellMouseDown(ev, coords) {
       const k = COLS[tab][coords.col]?.data;
+      if (k === "_act" && coords.row >= 0) {
+        const b = ev.button === 0 && ev.target.closest?.("button");
+        if (b) b.classList.contains("del") ? deleteRow(rows[coords.row]) : copyRow(coords.row);
+        return;
+      }
       if (k === "_status" && rows[coords.row]) openStatusMenu(ev, rows[coords.row]);
       if (k === "_content" && rows[coords.row]) copyText(transferText(rows[coords.row]));
     },
@@ -547,6 +562,13 @@ function dateRenderer(inst, td, row, col, prop, value) {
   if (m) td.innerText = `${m[3]}/${m[2]}/${m[1]}`;
 }
 function sttRenderer(inst, td, row) { td.className = "tt-ro"; td.innerText = row + 1; }
+// Dòng copy còn Nháp mới xóa được; dòng gốc (__p0) thì không
+const canDelete = r => isAdmin() && +r._id.split("__p")[1] > 0 && r.status === "draft";
+function actRenderer(inst, td, row) {
+  const r = rows[row]; td.className = "tt-ro tt-act"; if (!r) return;
+  td.innerHTML = `<button type="button" title="Copy dòng: thêm hóa đơn cho lô này" aria-label="Copy dòng"><i class="ti ti-copy"></i></button>`
+    + (canDelete(r) ? `<button type="button" class="del" title="Xóa dòng copy này" aria-label="Xóa dòng copy"><i class="ti ti-trash"></i></button>` : "");
+}
 function contentRenderer(inst, td, row) {
   const r = rows[row]; td.className = "tt-ro";
   const t = r ? transferText(r) : "";
@@ -648,8 +670,7 @@ async function save() {
   btn.disabled = true; btn.innerHTML = `<i class="ti ti-loader"></i> Đang lưu...`;
   try {
     const batch = writeBatch(db);
-    dirty.forEach(id => {
-      const r = rows.find(x => x._id === id); if (!r) return;
+    dirty.forEach((r, id) => {
       const payload = rowPayload(r);
       batch.set(doc(db, "payments", id), payload, { merge:true });
       docs[id] = { ...(docs[id]||{}), ...payload };
@@ -664,21 +685,41 @@ async function save() {
   }
 }
 
-/* ================= NHÂN ĐÔI DÒNG (tab 1) ================= */
-function copyRow() {
-  const sel = hot?.getSelectedLast(); if (!sel) return;
-  const r = rows[sel[0]]; if (!r) return;
-  const used = Object.keys(docs).filter(id => id.startsWith(`${r._sid}__p`))
-                 .map(id => +id.split("__p")[1]).concat(rows.filter(x=>x._sid===r._sid).map(x=>+x._id.split("__p")[1]));
-  const n = Math.max(...used, 0) + 1;
+/* ================= COPY / XÓA DÒNG (tab 1) =================
+   Một lô có thể có 2 hóa đơn trả 2 nơi (forwarder + hãng tàu): chỉ chung Số INV, Số tờ khai, Số bill. */
+function copyRow(i) {
+  const r = rows[i]; if (!r || !isAdmin()) return;
+  const n = Math.max(...seqsOf(r._sid), 0) + 1;
   const id = `${r._sid}__p${n}`;
   const nr = mkRow(id, { _sid:r._sid, invoiceNo:r.invoiceNo, tkhq:r.tkhq, _seq:n });
-  // Giữ thông tin công ty, xóa trắng phần chứng từ và tiền
-  Object.assign(nr, { company:r.company, bank:r.bank, account:r.account, taxCode:r.taxCode, status:"draft" });
-  rows.splice(sel[0] + 1, 0, nr);
-  dirty.add(id);
+  nr.billNo = r.billNo;
+  nr._content = transferText(nr);
+  rows.splice(i + 1, 0, nr);
+  dirty.set(id, nr);
+  if (!rowMatches(nr)) FIL = "all";   // đang lọc Chờ TT / Đã TT thì dòng Nháp mới sẽ bị ẩn
   hot.loadData(rows); applyFilter(); updateHeader();
-  showToast("Đã thêm dòng bill mới cho lô này.");
+  showToast("Đã copy dòng. Nhập người nhận, số hóa đơn và số tiền rồi bấm Lưu.");
+}
+async function deleteRow(r) {
+  if (!r || !canDelete(r)) return;
+  if (!await uiConfirm(`Xóa dòng copy của lô ${r.invoiceNo || r.tkhq}? Dòng gốc giữ nguyên.`,
+      { title:"Xóa dòng copy?", okText:"Xóa dòng", danger:true })) return;
+  try {
+    if (docs[r._id]) {
+      // Đọc lại ngay lúc xóa: người khác có thể vừa chuyển dòng này sang Chờ TT / Đã TT
+      const ref = doc(db, "payments", r._id);
+      await runTransaction(db, async tx => {
+        const cur = await tx.get(ref);
+        if (cur.exists() && (cur.data().status || "draft") !== "draft")
+          throw new Error("Dòng này vừa được đổi tình trạng, không xóa được nữa. Bấm Tải lại để xem.");
+        tx.delete(ref);
+      });
+      delete docs[r._id];
+    }
+    dirty.delete(r._id);
+    rebuild();
+    showToast("Đã xóa dòng copy.");
+  } catch (e) { uiAlert("Không xóa được: " + (e.message || e), { title: "Lỗi" }); }
 }
 
 /* ================= THANH TRÊN + BANNER ================= */
@@ -726,12 +767,12 @@ function updateHeader() {
       inSum  += N(d.cashIn) || 0;
       outSum += (N(d.feeClear)||0) + (N(d.feeLoad)||0) + (N(d.feeOther)||0);
     });
-    rows.forEach(r => { if (dirty.has(r._id)) {
+    dirty.forEach(r => {
       const d = docs[r._id] || {};
       inSum  += (N(r.cashIn)||0) - (N(d.cashIn)||0);
       outSum += ((N(r.feeClear)||0)+(N(r.feeLoad)||0)+(N(r.feeOther)||0))
               - ((N(d.feeClear)||0)+(N(d.feeLoad)||0)+(N(d.feeOther)||0));
-    }});
+    });
     const left = inSum - outSum;
     K = [[null, left.toLocaleString("vi-VN"), "Tiền mặt còn lại", "Tính trên toàn bộ dữ liệu, kể cả dòng chưa hiện", left < 0 ? "neg" : "ok"],
          [null, inSum.toLocaleString("vi-VN"), "Tiền mặt đã nhập", "", ""],
@@ -794,7 +835,7 @@ async function downloadExcel() {
   // Xuất TOÀN BỘ dữ liệu đã lưu, không chỉ 60 dòng đang hiện
   [["1","Thanh toan chi phi"],["2","Thanh ly + Nang ha"],["3","Phi CO"]].forEach(([t, name]) => {
     const ws = wb.addWorksheet(name);
-    const cols = COLS[t].filter(c => !["_stt","_gap"].includes(c.data));
+    const cols = COLS[t].filter(c => !["_stt","_gap","_act"].includes(c.data));
     ws.addRow(cols.map(c => c.data === "_content" ? "Nội dung chuyển khoản"
                           : c.data === "_status" ? "Tình trạng" : c.title));
     ws.getRow(1).font = { bold:true };

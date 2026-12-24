@@ -28,7 +28,8 @@
   <div class="kh-tb">
     <h1>Forwarder</h1>
     <span id="fwd-count" class="kh-cnt">Đang tải...</span>
-    <button class="btn btn-primary" id="btn-add-fwd" style="margin-left:auto"><i class="ti ti-plus"></i> Thêm forwarder</button>
+    <button class="btn" id="btn-tf-import" style="margin-left:auto"><i class="ti ti-file-spreadsheet"></i> Nạp biểu phí từ Excel</button>
+    <button class="btn btn-primary" id="btn-add-fwd"><i class="ti ti-plus"></i> Thêm forwarder</button>
   </div>
   <div class="kh-lay">
     <aside class="kh-ls">
@@ -107,6 +108,27 @@
   </div>
 </div>
 
+<!-- MODAL: Nạp biểu phí từ Excel -->
+<div class="modal-backdrop" id="modal-tf-import">
+  <div class="modal" style="max-width:720px">
+    <div class="modal-title">
+      <span>Nạp biểu phí từ Excel</span>
+      <span class="modal-close" onclick="closeModalById('modal-tf-import')"><i class="ti ti-x"></i></span>
+    </div>
+    <div>
+      <div class="form-group" style="max-width:220px"><label class="form-label" for="ti-from">Áp dụng từ ngày đóng hàng</label>
+        <input type="date" class="form-input" id="ti-from"></div>
+      <div id="ti-list" class="tf-wrap"></div>
+      <div class="fw-hint">Chỉ thay những bảng có trong file. Bảng khác và bảng giá ngày khác giữ nguyên.</div>
+    </div>
+    <div class="form-footer">
+      <span class="u4-kb">Esc: Đóng</span>
+      <button type="button" class="btn" onclick="closeModalById('modal-tf-import')">Hủy</button>
+      <button type="button" class="btn btn-primary" id="ti-save"><i class="ti ti-check"></i> Nạp biểu phí</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL: Đăng nhập -->
 <div class="modal-backdrop" id="modal-login">
   <div class="modal" style="max-width:360px">
@@ -131,10 +153,10 @@ import { isAdmin, isLoggedIn, logout, onAuthChange } from "./js/auth.js";
 import { initTopbar } from "./js/topbar.js";
 initTopbar("forwarders");
 import { showToast, openModal, closeModal, normName, uiConfirm, uiAlert, enableModalKeys } from "./js/utils.js";
-import { TARIFF_MODES, TARIFF_UNITS, UNITS_OF, bothPrices, vatAt, pickAt, dmyOf, estimate, forwarderOf } from "./js/tariff.js";
+import { TARIFF_MODES, TARIFF_UNITS, UNITS_OF, fclRows, bothPrices, vatAt, pickAt, dmyOf, estimate, forwarderOf } from "./js/tariff.js";
 enableModalKeys();
 import {
-  collection, addDoc, onSnapshot, getDoc, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy
+  collection, addDoc, onSnapshot, getDoc, doc, updateDoc, deleteDoc, writeBatch, serverTimestamp, query, orderBy
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 window.closeModalById = closeModal;
@@ -148,6 +170,7 @@ function updateAdminUI() {
   document.getElementById("admin-indicator").style.display = admin ? "flex" : "none";
   document.getElementById("login-label").textContent = admin ? "Đăng xuất" : "Đăng nhập";
   document.getElementById("btn-add-fwd").style.display = admin ? "" : "none";
+  document.getElementById("btn-tf-import").style.display = admin ? "" : "none";
   renderList();
 }
 document.getElementById("btn-login-toggle").addEventListener("click", async () => {
@@ -288,23 +311,35 @@ function tfParse(t, cur) {
   if (/^\d+,\d{1,2}$/.test(t)) t = t.replace(",", ".");                      // 10,5 → 10.5
   return parseFloat(t.replace(/,/g, "")) || 0;
 }
+const tfRows = rows => Object.fromEntries(TARIFF_MODES.map(m => [m, m === "FCL" ? fclRows(rows) : ((rows || {})[m] || []).map(x => ({ ...x }))]));
+// Gõ quên đổi loại tiền: giá VND mà dưới 1.000 đ gần như chắc là USD
+const tfOdd = x => x.cur !== "USD" && [x.price, x.by === "cont" ? x.p40 : 0].some(p => p > 0 && p < 1000);
 // Nạp biểu phí của forwarder đang mở (giữ nguyên nếu đang sửa dở)
 function tfLoad(f) {
   const src = JSON.stringify(f.tariffs || []);
   if (TF.fid === f.id && (TF.dirty || TF.src === src)) return;
   const same = TF.fid === f.id;
-  const list = (f.tariffs || []).map(v => ({ from: v.from, rows: Object.fromEntries(TARIFF_MODES.map(m => [m, ((v.rows || {})[m] || []).map(x => ({ ...x }))])) }))
+  const list = (f.tariffs || []).map(v => ({ from: v.from, rows: tfRows(v.rows) }))
     .sort((a, b) => a.from < b.from ? 1 : -1);
   const keep = same && list.some(v => v.from === TF.from);
   Object.assign(TF, { fid: f.id, src, list, dirty: false, adding: false, from: keep ? TF.from : (pickAt(list, todayISO()) || list[0] || {}).from || "" });
   if (!same && !tfFees().length) TF.mode = TARIFF_MODES.find(m => tfVer()?.rows[m].length) || TF.mode;
   tfDraw();
 }
+// Giá hiện trong ô: k = 0 chưa VAT, 1 đã VAT; z = 40 lấy giá cont 40
+function tfShow(x, k, z, vat = tfVat()) {
+  const p = z === 40 ? x.p40 : x.price;
+  if (p == null || (p === 0 && !z)) return "";
+  return tfMoney(bothPrices({ ...x, price: p }, vat)[k], x.cur);
+}
 function tfDraw() {
   const admin = isAdmin(), fees = tfFees(), vat = tfVat(), cur = pickAt(TF.list, todayISO());
   const dis = admin ? "" : "disabled";
-  const price = (x, i, k) => { const on = (k === 1) === !!x.inc, v = bothPrices(x, vat)[k];
-    return `<td><input class="form-input r ${on ? "in" : "au"}" data-i="${i}" data-p="${k}" inputmode="decimal" ${dis} value="${x.price ? tfMoney(v, x.cur) : ""}" aria-label="${k ? "Giá đã có VAT" : "Giá chưa VAT"}" title="${on ? "Giá nhập tay" : "Web tự tính. Gõ vào đây thì cột này thành giá nhập tay"}"></td>`; };
+  const fcl = TF.mode === "FCL";
+  const cell = (x, i, k, z) => { const on = (k === 1) === !!x.inc;
+    return `<td${fcl && !z ? ` colspan="2"` : ""}><input class="form-input r ${on ? "in" : "au"}" data-i="${i}" data-p="${k}"${z ? ` data-z="${z}"` : ""} inputmode="decimal" ${dis} value="${tfShow(x, k, z, vat)}" aria-label="${k ? "Giá đã có VAT" : "Giá chưa VAT"}${z ? ` cont ${z}` : ""}" title="${on ? "Giá nhập tay" : "Web tự tính. Gõ vào đây thì cột này thành giá nhập tay"}"></td>`; };
+  // FCL: phí theo cont có 2 giá (20', 40'), phí theo lô dùng 1 giá chung
+  const price = (x, i, k) => fcl && x.by === "cont" ? cell(x, i, k, 20) + cell(x, i, k, 40) : cell(x, i, k, 0);
   tfNode.innerHTML = `
     <h3><i class="ti ti-receipt-2"></i> Biểu phí làm hàng</h3>
     <div class="tf-bar">
@@ -319,28 +354,33 @@ function tfDraw() {
       <button type="button" class="btn btn-primary" data-act="mk">Tạo</button><button type="button" class="btn" data-act="nonew">Hủy</button>
       <span class="fw-hint" style="margin:0">${TF.list.length ? "Chép toàn bộ giá đang xem sang bảng mới. Lô đóng hàng trước ngày này vẫn dùng giá cũ." : "Lô đóng hàng trước ngày này sẽ báo chưa có bảng giá."}</span></div>` : ""}
     ${!TF.list.length ? (TF.adding ? "" : `<span class="kh-none">Chưa có biểu phí.${admin ? " Bấm Bảng giá mới để bắt đầu." : ""}</span>`) : `
-    <div class="tf-wrap"><table class="tf-t"><thead><tr><th>Tên phí</th><th>Tính</th><th>Tiền</th><th class="r">Chưa VAT</th><th class="r">Đã có VAT ${vat}%</th><th></th></tr></thead><tbody>
+    <div class="tf-wrap"><table class="tf-t${fcl ? " fcl" : ""}"><thead>${fcl
+      ? `<tr><th rowspan="2">Tên phí</th><th rowspan="2">Tính</th><th rowspan="2">Tiền</th><th class="c" colspan="2">Chưa VAT</th><th class="c" colspan="2">Đã có VAT ${vat}%</th><th rowspan="2"></th></tr><tr><th class="r">Cont 20</th><th class="r">Cont 40</th><th class="r">Cont 20</th><th class="r">Cont 40</th></tr>`
+      : `<tr><th>Tên phí</th><th>Tính</th><th>Tiền</th><th class="r">Chưa VAT</th><th class="r">Đã có VAT ${vat}%</th><th></th></tr>`}</thead><tbody>
       ${fees.length ? fees.map((x, i) => `<tr>
-        <td><input class="form-input" data-i="${i}" data-k="name" ${dis} value="${esc(x.name)}" placeholder="VD: BILL FEE" aria-label="Tên phí"></td>
+        <td><input class="form-input" data-i="${i}" data-k="name" ${dis} value="${esc(x.name)}" placeholder="VD: BILL FEE" aria-label="Tên phí"><small class="tf-odd" ${tfOdd(x) ? "" : "hidden"}>Đang là VND. Nếu là USD, đổi cột Tiền.</small></td>
         <td><select class="form-select" data-i="${i}" data-k="by" ${dis} aria-label="Cách tính">${UNITS_OF[TF.mode].map(u => `<option value="${u}" ${u === x.by ? "selected" : ""}>${TARIFF_UNITS[u]}</option>`).join("")}</select></td>
         <td><select class="form-select" data-i="${i}" data-k="cur" ${dis} aria-label="Loại tiền">${["VND","USD"].map(c => `<option ${c === x.cur ? "selected" : ""}>${c}</option>`).join("")}</select></td>
         ${price(x, i, 0)}${price(x, i, 1)}
         <td>${admin ? `<button type="button" class="tf-x" data-act="del" data-i="${i}" title="Xóa phí này" aria-label="Xóa phí này"><i class="ti ti-trash"></i></button>` : ""}</td></tr>`).join("")
-        : `<tr><td colspan="6"><span class="kh-none">Chưa có phí ${TF.mode}</span></td></tr>`}</tbody></table></div>
+        : `<tr><td colspan="${fcl ? 8 : 6}"><span class="kh-none">Chưa có phí ${TF.mode}</span></td></tr>`}</tbody></table></div>
     ${admin ? `<div class="tf-ft"><button type="button" class="btn btn-sm" data-act="add"><i class="ti ti-plus"></i> Thêm phí</button>
-      <span class="fw-hint"><span class="tf-k"></span>Giá nhập tay <span class="tf-k a"></span>Web tự tính. Nhập cột nào cũng được.</span>
+      <span class="fw-hint"><span class="tf-k"></span>Giá nhập tay <span class="tf-k a"></span>Web tự tính. ${fcl ? "Giá cont 40 tự chép theo cont 20 khi còn trống. Ghi 0 nếu cỡ đó không thu." : "Nhập cột nào cũng được."}</span>
       <span class="tf-dirty" id="tf-dirty" ${TF.dirty ? "" : "hidden"}>Chưa lưu</span>
       <button type="button" class="btn btn-primary" data-act="save"><i class="ti ti-device-floppy"></i> Lưu biểu phí</button></div>` : ""}
-    ${fees.length ? `<div class="tf-try"><b>Thử tính</b><label>Lô <input class="form-input" id="tf-try" inputmode="decimal" value="${esc(TF.tryN)}"> <span id="tf-tryu"></span></label><strong id="tf-tryv"></strong></div>` : ""}`}`;
+    ${fees.length ? `<div class="tf-try"><b>Thử tính</b><label>${fcl ? "" : "Lô "}<input class="form-input" id="tf-try" inputmode="decimal" value="${esc(TF.tryN)}"> <span id="tf-tryu"></span></label><strong id="tf-tryv"></strong></div>` : ""}`}`;
   tfTry();
 }
 function tfTry() {
   const out = document.getElementById("tf-tryv") || tfNode.querySelector("#tf-tryv"); if (!out) return;
-  const n = parseFloat(String(TF.tryN).replace(",", ".")) || 0, m = TF.mode, byCont = m.endsWith("F");
+  const n = parseFloat(String(TF.tryN).replace(",", ".")) || 0, m = TF.mode, byCont = m === "FCL";
   tfNode.querySelector("#tf-tryu").textContent = byCont ? "cont" : m === "KNQ" ? "CBM (1 cont)" : "CBM";
   const f = { id: "x", name: allFwd.find(x => x.id === TF.fid)?.name || "", tariffs: [tfVer()] };
-  const e = estimate({ forwarderId: "x", container: byCont ? `${Math.round(n)}x${m}` : m, containers: [{}], stuffingDate: TF.from > todayISO() ? TF.from : todayISO(), orders: [{ cbm: byCont ? 0 : n }] }, [f], payCfg);
-  out.textContent = e.whys ? e.whys.join(". ") : `${e.total.toLocaleString("en-US")} đ (đã có VAT)`;
+  const run = c => { const e = estimate({ forwarderId: "x", container: c, containers: [{}], stuffingDate: TF.from > todayISO() ? TF.from : todayISO(), orders: [{ cbm: byCont ? 0 : n }] }, [f], payCfg);
+    return e.whys ? e.whys.join(". ") : `${e.total.toLocaleString("en-US")} đ`; };
+  if (!byCont) { const r = run(m); out.textContent = r + (r.endsWith(" đ") ? " (đã có VAT)" : ""); return; }
+  const c = Math.max(1, Math.round(n)), a = run(`${c}x20F`), b = run(`${c}x40F`);
+  out.textContent = a === b ? a : `Cont 20: ${a} · Cont 40: ${b}` + (a.endsWith(" đ") && b.endsWith(" đ") ? " (đã có VAT)" : "");
 }
 function tfTouch() { TF.dirty = true; const d = tfNode.querySelector("#tf-dirty"); if (d) d.hidden = false; tfTry(); }
 // Rời forwarder đang sửa dở: hỏi trước
@@ -355,10 +395,15 @@ tfNode.addEventListener("input", e => {
   const x = tfFees()[t.dataset.i]; if (!x) return;
   if (t.dataset.k === "name") x.name = t.value;
   if (t.dataset.p) {
-    x.price = tfParse(t.value, x.cur); x.inc = t.dataset.p === "1";
-    t.closest("tr").querySelectorAll("[data-p]").forEach(o => { const on = o === t;
+    const inc = t.dataset.p === "1", z = +t.dataset.z || 0, key = z === 40 ? "p40" : "price", oth = z === 40 ? "price" : "p40";
+    // Đổi cột nhập tay: giá của cỡ cont còn lại đổi theo cột mới
+    if (z && inc !== !!x.inc && x[oth]) x[oth] = tfParse(tfMoney(bothPrices({ ...x, price: x[oth] }, tfVat())[+inc], x.cur), x.cur);
+    x[key] = t.value.trim() ? tfParse(t.value, x.cur) : null; x.inc = inc;
+    const tr = t.closest("tr");
+    tr.querySelectorAll("[data-p]").forEach(o => { const on = o.dataset.p === t.dataset.p;
       o.classList.toggle("in", on); o.classList.toggle("au", !on);
-      if (!on) o.value = x.price ? tfMoney(bothPrices(x, tfVat())[+o.dataset.p], x.cur) : ""; });
+      if (o !== t) o.value = tfShow(x, +o.dataset.p, +o.dataset.z || 0); });
+    tr.querySelector(".tf-odd").hidden = !tfOdd(x);
   }
   tfTouch();
 });
@@ -366,8 +411,11 @@ tfNode.addEventListener("change", e => {
   const t = e.target;
   if (t.id === "tf-from") { TF.from = t.value; tfDraw(); return; }
   const x = tfFees()[t.dataset.i]; if (!x) return;
-  if (t.dataset.k === "by" || t.dataset.k === "cur") { x[t.dataset.k] = t.value; tfTouch(); tfDraw(); }
-  if (t.dataset.p && x.price) t.value = tfMoney(x.price, x.cur);
+  if (t.dataset.k === "by" || t.dataset.k === "cur") { x[t.dataset.k] = t.value; if (TF.mode === "FCL" && x.by === "cont" && x.p40 == null) x.p40 = x.price; tfTouch(); tfDraw(); }
+  if (t.dataset.p) {
+    if (t.dataset.z === "20" && x.p40 == null && x.price) { x.p40 = x.price; tfTouch(); }
+    t.closest("tr").querySelectorAll("[data-p]").forEach(o => { o.value = tfShow(x, +o.dataset.p, +o.dataset.z || 0); });
+  }
 });
 tfNode.addEventListener("click", async e => {
   const m = e.target.closest("[data-m]"); if (m) { TF.mode = m.dataset.m; tfDraw(); return; }
@@ -390,7 +438,7 @@ tfNode.addEventListener("click", async e => {
     if (!TF.list.length) await tfSave(); else tfDraw();
   }
   if (act === "add") {
-    tfFees().push({ name: "", by: "lot", cur: "VND", price: 0, inc: !!tfFees().at(-1)?.inc }); TF.dirty = true; tfDraw();
+    tfFees().push({ name: "", by: "lot", cur: tfFees().at(-1)?.cur || "VND", price: null, inc: !!tfFees().at(-1)?.inc }); TF.dirty = true; tfDraw();
     tfNode.querySelector("tbody tr:last-child input")?.focus();
   }
   if (act === "del") { tfFees().splice(+b.dataset.i, 1); TF.dirty = true; tfDraw(); }
@@ -398,7 +446,7 @@ tfNode.addEventListener("click", async e => {
 });
 async function tfSave() {
   // Bỏ dòng trống hoàn toàn; dòng có giá mà thiếu tên thì báo
-  TF.list.forEach(v => TARIFF_MODES.forEach(m => { v.rows[m] = v.rows[m].map(x => ({ ...x, name: String(x.name || "").trim() })).filter(x => x.name || x.price); }));
+  TF.list.forEach(v => TARIFF_MODES.forEach(m => { v.rows[m] = v.rows[m].map(x => ({ ...x, name: String(x.name || "").trim() })).filter(x => x.name || x.price || x.p40); if (m === "FCL") v.rows[m].forEach(x => { if (x.by === "cont") x.p40 ??= null; else delete x.p40; }); }));
   for (const v of TF.list) for (const m of TARIFF_MODES) if (v.rows[m].some(x => !x.name)) {
     TF.from = v.from; TF.mode = m; tfDraw(); showToast(`Có phí ${m} chưa ghi tên.`); return;
   }
@@ -408,6 +456,83 @@ async function tfSave() {
   if (TF.fid === fid) { TF.dirty = false; TF.src = JSON.stringify(tariffs); tfDraw(); }
   showToast("Đã lưu biểu phí!");
 }
+/* ===== 4.1.1: NẠP BIỂU PHÍ TỪ EXCEL =====
+   Mỗi dòng 1 phí: Forwarder | Bảng (AIR, FCL, LCL, KNQ) | Tên phí | Tính (lô, CBM, cont) | Tiền | Giá (FCL: cont 20) | Giá cont 40 | VAT (chưa, đã gồm) */
+let TI = [];   // [{ name, rows:{ FCL:[phí], ... }, fid }]
+const tiInput = document.createElement("input");
+tiInput.type = "file"; tiInput.accept = ".xlsx"; tiInput.id = "ti-file"; tiInput.hidden = true; document.body.append(tiInput);
+document.getElementById("btn-tf-import").addEventListener("click", async () => { if (await tfLeave()) { renderDetail(); tiInput.value = ""; tiInput.click(); } });
+tiInput.addEventListener("change", async () => {
+  const file = tiInput.files[0]; if (!file) return;
+  try {
+    if (!window.ExcelJS) await new Promise((res, rej) => {
+      const sc = document.createElement("script");
+      sc.src = "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";
+      sc.onload = res; sc.onerror = () => rej(new Error("Không tải được thư viện Excel.")); document.head.appendChild(sc);
+    });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await file.arrayBuffer());
+    TI = tiRead(wb.worksheets[0]);
+  } catch (err) { await uiAlert(err.message || String(err), { title: "Chưa đọc được file" }); return; }
+  document.getElementById("ti-from").value = TF.from || todayISO().slice(0, 8) + "01";
+  tiDraw(); openModal("modal-tf-import");
+});
+// Đọc sheet đầu. Có dòng sai thì dừng và báo đúng số dòng, không nạp một phần
+function tiRead(ws) {
+  const bad = [], by = new Map();
+  ws?.eachRow((r, n) => {
+    if (n === 1) return;
+    const t = c => String(r.getCell(c).text ?? "").trim();
+    const num = c => { const v = r.getCell(c).value, x = v && typeof v === "object" ? v.result : v; return x == null || x === "" ? null : Number(x); };
+    const name = t(1); if (!name && !t(3)) return;
+    const mode = t(2).toUpperCase(), u = normName(t(4)), unit = /cbm/i.test(u) ? "cbm" : /cont/i.test(u) ? "cont" : /l[ôo]/i.test(u) ? "lot" : "";
+    const cur = t(5).toUpperCase(), price = num(6), p40 = num(7);
+    const two = mode === "FCL" && unit === "cont", ok = v => v != null && v >= 0;
+    if (!name || !t(3) || !TARIFF_MODES.includes(mode) || !UNITS_OF[mode].includes(unit) || !["USD","VND"].includes(cur) || !(two ? ok(price) && ok(p40) : price > 0)) { bad.push(n); return; }
+    const k = normName(name);
+    if (!by.has(k)) by.set(k, { name, rows: {}, fid: tiMatch(name) });
+    const fee = { name: t(3), by: unit, cur, price, inc: /^(đã|da)/i.test(t(8)) };
+    if (two) fee.p40 = p40;
+    (by.get(k).rows[mode] ||= []).push(fee);
+  });
+  if (bad.length) throw new Error(`Dòng ${bad.join(", ")} thiếu hoặc sai dữ liệu. Chưa nạp gì.`);
+  if (!by.size) throw new Error("File không có dòng phí nào.");
+  return [...by.values()];
+}
+// Tên trong file → forwarder trên web: trùng tên, hoặc đúng 1 forwarder có từ đó trong tên. Không chắc thì để người dùng chọn
+function tiMatch(name) {
+  const q = normName(name), same = allFwd.filter(f => normName(f.name) === q);
+  if (same.length === 1) return same[0].id;
+  const near = allFwd.filter(f => normName(f.name).split(/[^\p{L}\p{N}]+/u).includes(q));
+  return !same.length && near.length === 1 ? near[0].id : "";
+}
+function tiDraw() {
+  const from = document.getElementById("ti-from").value;
+  document.getElementById("ti-list").innerHTML = `<table class="ti-t"><thead><tr><th>Trong file</th><th>Forwarder trên web</th><th>Sẽ nạp</th></tr></thead><tbody>${TI.map((x, i) => {
+    const f = allFwd.find(y => y.id === x.fid), v = f && (f.tariffs || []).find(y => y.from === from), old = v && tfRows(v.rows);
+    return `<tr><td><b>${esc(x.name)}</b></td><td><select class="form-select${x.fid ? "" : " uc-need"}" data-i="${i}" aria-label="Forwarder cho ${esc(x.name)}"><option value="">Bỏ qua, không nạp</option>${allFwd.map(y =>
+      `<option value="${y.id}" ${y.id === x.fid ? "selected" : ""}>${esc(y.name)}</option>`).join("")}</select></td>
+      <td>${Object.entries(x.rows).map(([m, l]) => `<div>${m}: ${l.length} phí${old && old[m].length ? `<small>thay ${old[m].length} phí đang có</small>` : ""}</div>`).join("")}</td></tr>`; }).join("")}</tbody></table>`;
+}
+document.getElementById("ti-list").addEventListener("change", e => { const x = TI[e.target.dataset.i]; if (x) { x.fid = e.target.value; tiDraw(); } });
+document.getElementById("ti-from").addEventListener("change", tiDraw);
+document.getElementById("ti-save").addEventListener("click", async () => {
+  if (!isAdmin()) return;
+  const from = document.getElementById("ti-from").value, use = TI.filter(x => x.fid);
+  if (!from) { showToast("Chọn ngày áp dụng trước."); return; }
+  if (!use.length) { showToast("Chưa chọn forwarder nào."); return; }
+  if (new Set(use.map(x => x.fid)).size < use.length) { showToast("Có 2 dòng cùng chọn 1 forwarder."); return; }
+  const batch = writeBatch(db);
+  use.forEach(x => {
+    const list = JSON.parse(JSON.stringify(allFwd.find(f => f.id === x.fid).tariffs || []));
+    let v = list.find(y => y.from === from);
+    if (!v) list.push(v = { from, rows: (pickAt(list, from) || {}).rows });   // bảng giá mới: chép giá đang áp dụng rồi thay phần có trong file
+    v.rows = { ...tfRows(v.rows), ...x.rows };
+    batch.update(doc(db, "forwarders", x.fid), { tariffs: list });
+  });
+  try { await batch.commit(); } catch (err) { showToast("Lỗi: " + err.message); return; }
+  closeModal("modal-tf-import"); showToast(`Đã nạp biểu phí cho ${use.length} forwarder!`);
+});
 window.addEventListener("beforeunload", e => { if (TF.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
 function renderDetail() {

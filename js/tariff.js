@@ -3,18 +3,20 @@
 // File này chỉ tính toán: không đọc/ghi Firestore, không đụng giao diện.
 //
 // Dữ liệu:
-//   forwarders/{id}.tariffs = [{ from:"YYYY-MM-DD", rows:{ AIR:[phí], LCL:[], "20F":[], "40F":[], KNQ:[] } }]
+//   forwarders/{id}.tariffs = [{ from:"YYYY-MM-DD", rows:{ AIR:[phí], FCL:[], LCL:[], KNQ:[] } }]
 //     phí = { name, by:"lot"|"cbm"|"cont", cur:"VND"|"USD", price, inc }   inc = true: price đã gồm VAT
+//     FCL dùng chung cho cont 20 và 40: phí theo cont có price = giá cont 20, p40 = giá cont 40 (0 = không thu, null = chưa nhập)
+//     Bản 4.1 lưu 2 bảng riêng "20F", "40F": vẫn đọc được, trang Forwarder gộp thành FCL khi mở
 //   settings/payment.usdRates, vatRates = [{ from:"YYYY-MM-DD", v:số }]
 //   shipments/{id}.forwarderId = forwarder của lô (chưa có thì lấy theo SI, rồi theo khách liên kết)
 
 import { normName } from "./utils.js";
 
-export const TARIFF_MODES = ["AIR", "LCL", "20F", "40F", "KNQ"];
+export const TARIFF_MODES = ["AIR", "FCL", "LCL", "KNQ"];
 export const TARIFF_UNITS = { lot: "Theo lô", cbm: "Theo CBM", cont: "Theo cont" };
 export const UNIT_WORD = { lot: "lô", cbm: "CBM", cont: "cont" };
 // Cách tính cho phép ở từng bảng
-export const UNITS_OF = { AIR: ["lot","cbm"], LCL: ["lot","cbm"], "20F": ["lot","cont"], "40F": ["lot","cont"], KNQ: ["lot","cbm","cont"] };
+export const UNITS_OF = { AIR: ["lot","cbm"], FCL: ["lot","cont"], LCL: ["lot","cbm"], KNQ: ["lot","cbm","cont"] };
 export const DEFAULT_VAT = [{ from: "2025-07-01", v: 8 }];
 
 const COURIER = /\b(OCS|DHL|FEDEX|EMS|UPS|TNT|CPN)\b/;
@@ -34,6 +36,28 @@ function valueAt(list, d) {
 }
 export const usdAt = (cfg, d) => valueAt(cfg && cfg.usdRates, d);
 export const vatAt = (cfg, d) => valueAt(cfg && cfg.vatRates && cfg.vatRates.length ? cfg.vatRates : DEFAULT_VAT, d);
+
+// Các phí áp dụng cho 1 loại: AIR, LCL, KNQ, hoặc cỡ cont "20F" / "40F" lấy từ bảng FCL
+function feesFor(rows, k) {
+  if (!rows) return [];
+  if (!k.endsWith("F") || !rows.FCL) return rows[k] || [];
+  return rows.FCL.map(r => ({ ...r, price: k === "40F" && r.by === "cont" ? r.p40 : r.price }))
+    .filter(r => !(r.by === "cont" && r.price === 0));
+}
+// Bảng FCL để sửa. Dữ liệu 4.1 còn 2 bảng riêng thì gộp theo tên phí: theo lô cùng giá → 1 giá, còn lại → 2 giá 20/40
+export function fclRows(rows) {
+  if (!rows) return [];
+  if (rows.FCL) return rows.FCL.map(x => ({ ...x }));
+  const out = [], b = (rows["40F"] || []).map(x => ({ ...x }));
+  (rows["20F"] || []).forEach(x => {
+    const i = b.findIndex(y => normName(y.name) === normName(x.name) && y.cur === x.cur && !!y.inc === !!x.inc && y.by === x.by);
+    const y = i < 0 ? null : b.splice(i, 1)[0];
+    if (y && x.by === "lot" && Number(x.price) === Number(y.price)) out.push({ ...x });
+    else out.push({ ...x, by: "cont", p40: y ? y.price : 0 });
+  });
+  b.forEach(y => out.push({ ...y, by: "cont", price: 0, p40: y.price }));
+  return out;
+}
 
 // [giá chưa VAT, giá đã VAT]
 export function bothPrices(fee, vat) {
@@ -93,22 +117,22 @@ export function estimate(ship, fwds, cfg) {
   if (mode.skip) return { ...out, skip: mode.skip };
   const miss = [], whys = [], q = mode.q || {}, keys = Object.keys(q);
   // miss: lý do kèm loại (mode, fwd, fee, data) để cửa sổ Sửa lô đặt đúng dòng
-  const need = (kind, text) => { miss.push({ kind, text }); whys.push(text); };
+  const need = (kind, text) => { if (whys.includes(text)) return; miss.push({ kind, text }); whys.push(text); };
   if (mode.why) need("mode", mode.why);
   if (!who.fwd) need("fwd", who.linked.length > 1 ? `Khách có ${who.linked.length} forwarder, cần chọn 1` : "Chưa liên kết forwarder");
   if (!date) need("data", "Chưa có ngày đóng hàng và ETD");
   const lines = [];
   if (who.fwd && date && keys.length) {
     const name = who.fwd.name, all = who.fwd.tariffs || [], ver = pickAt(all, date);
-    const rowsOf = k => (ver && ver.rows && ver.rows[k]) || [];
+    const rowsOf = k => feesFor(ver && ver.rows, k);
     const none = keys.filter(k => !rowsOf(k).length);
     out.from = ver ? ver.from : "";
     if (none.length) need("fee", !ver && all.length
       ? `${name} chưa có bảng giá cho ngày ${dmyOf(date)}`
-      : `${name} chưa có biểu phí ${none.join(", ")}`);
+      : `${name} chưa có biểu phí ${[...new Set(none.map(k => k.endsWith("F") ? "FCL" : k))].join(", ")}`);
     const fees = keys.flatMap(k => rowsOf(k).map(r => ({ ...r, k })));
     const usd = usdAt(cfg, date);
-    fees.filter(r => !(Number(r.price) > 0)).forEach(r => need("fee", `${name} ${r.k}: "${r.name}" chưa có giá`));
+    fees.filter(r => !(Number(r.price) > 0)).forEach(r => need("fee", `${name} ${!r.k.endsWith("F") ? r.k : r.by === "cont" ? "FCL cont " + r.k : "FCL"}: "${r.name}" chưa có giá`));
     if (fees.some(r => r.by === "cbm") && !(cbm > 0)) need("data", "Chưa có CBM");
     if (fees.some(r => r.by === "cont" && !(q[r.k] > 0))) need("data", "Chưa rõ số cont");
     if (fees.some(r => r.cur === "USD") && !(usd > 0)) need("data", "Chưa nhập tỉ giá USD");

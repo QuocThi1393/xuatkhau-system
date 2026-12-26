@@ -230,9 +230,10 @@ if (/Android|iPhone/i.test(navigator.userAgent) && !sessionStorage.getItem("forc
     <div class="u4-role" id="edit-orders-role"></div>
     <div id="hot-edit" class="ht-wrap u4-hot12"></div>
     <div class="u4-tot" id="edit-orders-total"></div>
+    <div class="u4-hsmsg" id="edit-orders-hs" role="status" hidden></div>
     <div class="u4-leg"><span><i class="sw ro"></i>Khóa (tự tính hoặc không có quyền)</span><span><i class="sw chg"></i>Ô vừa sửa, chưa lưu</span><span>Copy/paste, kéo điền như Excel. Qty (Kgs) và CBM tự tính khi sửa CTNs, Kgs/Carton, Dimension.</span></div>
     <div class="u4-foot">
-      <div class="u4-left"><button class="btn" id="btn-add-edit-row"><i class="ti ti-row-insert-bottom"></i> Thêm dòng</button><span class="u4-kb">Ctrl+S: Lưu · Esc: Đóng</span></div>
+      <div class="u4-left"><button class="btn" id="btn-add-edit-row"><i class="ti ti-row-insert-bottom"></i> Thêm dòng</button><button class="btn" id="btn-sort-hs" title="Gộp các dòng cùng HS code, giống thứ tự khi xuất CO"><i class="ti ti-arrows-sort"></i> Xếp theo HS code</button><span class="u4-kb">Ctrl+S: Lưu · Esc: Đóng</span></div>
       <button class="btn" onclick="closeModalById('modal-edit-orders')">Hủy</button>
       <button class="btn btn-primary" id="btn-save-edit-orders"><i class="ti ti-device-floppy"></i> Lưu thay đổi</button>
     </div>

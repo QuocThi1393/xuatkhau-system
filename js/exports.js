@@ -494,7 +494,7 @@ function coFilterOrders(s, type) {
   });
 }
 
-function coGroupByHsCode(lines) {
+export function coGroupByHsCode(lines) {
   const order = [];
   const map = {};
   lines.forEach(o => {

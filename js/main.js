@@ -2,6 +2,8 @@ import { db } from "./firebase-config.js";
 import { isAdmin, isGuest, isLoggedIn, loginUser, logout, onAuthChange, perms, canEditAnyCol, nickname, resetPassword } from "./auth.js";
 import { initTopbar, updateWheelEvents, updateSidebarStats, updateFabWarnings } from "./topbar.js";
 import { showToast, formatDate, fullPort, getProgress, getStatus, progColor, CHECKLIST_STEPS, openModal, closeModal, pdfFileName, siCustomerName, normName, findCustomerByName, saveGuard, loadLcCustomers, uiConfirm, uiAlert, uiPrompt, uiDialog } from "./utils.js";
+import { coGroupByHsCode } from "./exports.js";
+import { remapDecl } from "./hssort.js";
 import { UNIT_WORD, modeText, forwarderOf, estimate, dmyOf } from "./tariff.js";
 import {
   collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy, setDoc, writeBatch, getDocs, getDoc
@@ -1020,6 +1022,7 @@ window.ckToggle = async function(shipId, stepId, state, skippable) {
 // ====== SỬA ĐƠN HÀNG BẰNG HANDSONTABLE ======
 // 4.0: dòng tổng dưới bảng Chỉnh sửa đơn hàng + Ctrl+S lưu
 let editChanged = new Set();
+let editHs = null;   // đã bấm "Xếp theo HS code": Map HS → số nhóm (tô màu cột HS)
 function renderEditTotals() {
   const el = document.getElementById("edit-orders-total");
   if (!el || !editHot) return;
@@ -1051,12 +1054,15 @@ window.openEditOrders = function(shipId) {
       ? `<i class="ti ti-lock"></i> Vai trò của bạn chỉ sửa được: <b>${EDIT_COLS.filter(c => allowCols.includes(c.data)).map(c => c.title).join(", ")}</b>. Cột khác đã khóa.`
       : `<i class="ti ti-lock"></i> Vai trò của bạn chỉ được xem, mọi cột đã khóa.`;
   editChanged = new Set();
+  editHs = null;
+  document.getElementById("edit-orders-hs").hidden = true;
+  document.getElementById("btn-sort-hs").style.display = allowCols === null ? "" : "none";
   openModal("modal-edit-orders");
 
   setTimeout(() => {
     const cont = document.getElementById("hot-edit");
     if (editHot) { editHot.destroy(); editHot = null; }
-    const data = (s.orders||[]).map(o => ({...o}));
+    const data = (s.orders||[]).map((o, i) => ({...o, _i: i}));   // _i: vị trí cũ, không lưu lên hệ thống
     while (data.length < 5) data.push({});
     editHot = new Handsontable(cont, {
       data,
@@ -1075,6 +1081,10 @@ window.openEditOrders = function(shipId) {
         const cp = EDIT_COLS[col];
         if (cp && cp.readOnly) return { className: "ht-readonly-cell", readOnly: true };
         if (cp && editChanged.has(row + "|" + cp.data)) return { className: "u4-chg" };
+        if (cp && cp.data === "hsCode" && editHs) {
+          const g = editHs.get(String(editHot?.getSourceDataAtRow(row)?.hsCode || ""));
+          if (g !== undefined) return { className: "hs-g" + g % 7 };
+        }
         // Khóa cột theo vai trò: admin (editCols="all") sửa hết; vai trò khác chỉ sửa cột được phép
         const pr = perms();
         if (pr.editCols !== "all") {
@@ -1102,11 +1112,69 @@ document.getElementById("btn-add-edit-row").addEventListener("click", () => {
   if (editHot) editHot.alter("insert_row_below", editHot.countRows()-1);
 });
 
+// Xếp theo HS code: gộp dòng cùng HS như Draft CO. Chỉ đổi trên bảng, bấm Lưu mới ghi.
+const isOrderRow = r => (r.items||"").toString().trim() || (r.customer||"").toString().trim();
+async function readDeclLines(shipId) {
+  const d = await getDoc(doc(db, "declarations", shipId));
+  return d.exists() ? (d.data().lines || []) : null;
+}
+document.getElementById("btn-sort-hs").addEventListener("click", async () => {
+  const s = allShipments.find(x => x.id === editShipId);
+  if (!editHot || !s) return;
+  const hot = editHot, id = editShipId;
+  if (hot.getActiveEditor()?.isOpened?.()) hot.getActiveEditor().finishEditing();
+  const src = hot.getSourceData();
+  const rows = src.filter(isOrderRow);
+  const groups = coGroupByHsCode(rows);
+  const noHs = rows.filter(r => !String(r.hsCode || "").trim()).length;
+  if (!rows.length || noHs === rows.length) { showToast("Lô chưa có HS code nào để xếp."); return; }
+  const sorted = groups.flatMap(g => g.lines);
+  if (sorted.every((r, i) => r === rows[i])) { showToast("Lô đã đúng thứ tự HS code, không cần xếp lại."); return; }
+
+  let decl = null;
+  try { decl = await readDeclLines(id); }
+  catch (e) { showToast("Chưa đọc được Định mức của lô, thử lại sau."); return; }
+  if (hot !== editHot) return;   // đã đóng hoặc mở lô khác trong lúc tải
+  const m = decl ? remapDecl(s.orders || [], sorted, decl) : null;
+  if (m && m.mixed.length) {
+    const nm = o => o.items || o.index || o.contract || "?";
+    const list = m.mixed.slice(0, 4).map(x => `Mã ${x.code}:\n` + x.hs.map(h => `• HS ${h.hs}: ${h.rows.slice(0, 5).map(nm).join(", ")}${h.rows.length > 5 ? ` và ${h.rows.length - 5} dòng khác` : ""}`).join("\n")).join("\n\n");
+    await uiAlert(`Mỗi mã khai báo chỉ ứng với 1 HS code, nhưng lô này có mã đang nằm ở nhiều HS code:\n\n${list}\n\nSửa HS code trong bảng này, hoặc điền đúng mã ở trang Định mức, rồi xếp lại.`, { title: "Chưa xếp được: mã khai báo lệch HS code", tone: "amber" });
+    return;
+  }
+  if (m && m.bad.length) {
+    await uiAlert(`Nếu xếp lại, các dòng sau sẽ nhận sai mã khai báo ở trang Định mức:\n\n${m.bad.slice(0, 8).map(o => "• " + [o.contract, o.index, o.items].filter(Boolean).join(" · ")).join("\n")}\n\nVào trang Định mức điền mã cho các dòng này trước, rồi xếp lại.`, { title: "Chưa xếp được", tone: "amber" });
+    return;
+  }
+  if (m && m.codes && (s.checklist || {})[8] === "done"
+    && !await uiConfirm("Lô này đã khai tờ khai. Xếp lại sẽ đổi thứ tự dòng trên các INV xuất lại sau này, có thể khác bản đã nộp hải quan. Mã và giá khai báo không đổi.", { title: "Lô đã khai tờ khai, vẫn xếp?", okText: "Vẫn xếp" })) return;
+  if (hot !== editHot) return;
+
+  const chg = new Map();   // ô đang tô "vừa sửa" đi theo đúng dòng
+  editChanged.forEach(k => { const i = k.indexOf("|"), r = src[+k.slice(0, i)]; if (r) chg.set(r, [...(chg.get(r) || []), k.slice(i + 1)]); });
+  const rest = src.filter(r => !isOrderRow(r));
+  const next = [...sorted, ...rest];
+  editChanged = new Set();
+  next.forEach((r, i) => (chg.get(r) || []).forEach(p => editChanged.add(i + "|" + p)));
+  editHs = new Map(groups.filter(g => String(g.hsCode).trim()).map((g, i) => [String(g.hsCode), i]));
+  hot.loadData(next);
+  hot.clearUndo?.();   // Ctrl+Z cũ nhớ theo số dòng, giữ lại sẽ sửa nhầm dòng
+  hot.scrollViewportTo(0, EDIT_COLS.length - 1);   // cuộn tới cột HS CODE để thấy ngay kết quả
+  renderEditTotals();
+  document.getElementById("modal-edit-orders").dataset.dirty = "1";
+  const box = document.getElementById("edit-orders-hs");
+  box.innerHTML = `<i class="ti ti-circle-check"></i><span><b>Đã xếp ${rows.length} dòng thành ${editHs.size} nhóm HS code, chưa lưu.</b>`
+    + (noHs ? ` ${noHs} dòng chưa có HS code.` : "")
+    + (m && m.codes ? ` ${m.codes} mã khai báo ở Định mức sẽ đi theo đúng dòng.` : "")
+ + `</span>`;
+  box.hidden = false;
+});
+
 document.getElementById("btn-save-edit-orders").addEventListener("click", async () => {
   if (!editHot || !editShipId) return;
   if (!await uiConfirm("Lưu tất cả thay đổi trong bảng?", { title: "Lưu thay đổi?", icon: "device-floppy", tone: "blue", okText: "Lưu" })) return;
-  const data = editHot.getSourceData()
-    .filter(r => (r.items||"").toString().trim() || (r.customer||"").toString().trim())
+  const rowsNow = editHot.getSourceData().filter(isOrderRow);
+  const data = rowsNow
     .map(o => computeRow({
       pod:o.pod||"", customer:o.customer||"", contract:o.contract||"", index:o.index||"",
       items:o.items||"", qty:parseFloat(o.qty)||0, ctns:parseFloat(o.ctns)||0,
@@ -1117,7 +1185,20 @@ document.getElementById("btn-save-edit-orders").addEventListener("click", async 
       hsCode:o.hsCode||"", coForm:o.coForm||"", note:o.note||"",
       stuffingDate:o.stuffingDate||"", etd:o.etd||"",
     }));
-  if (!await saveGuard(updateDoc(doc(db,"shipments",editShipId), { orders: data }))) return;
+  const saveOrders = async () => {
+    const ref = doc(db,"shipments",editShipId);
+    const decl = editHs ? await readDeclLines(editShipId) : null;
+    if (!decl) return updateDoc(ref, { orders: data });
+    // Đã xếp lại: ghi thứ tự mới và mã khai báo cùng một lần, không để lệch nhau
+    const old = allShipments.find(x => x.id === editShipId)?.orders || [];
+    const m = remapDecl(old, rowsNow, decl);
+    if (m.bad.length) throw new Error("declarations: mã khai báo vừa thay đổi");
+    const b = writeBatch(db);
+    b.update(ref, { orders: data });
+    b.update(doc(db,"declarations",editShipId), { lines: m.lines });
+    return b.commit();
+  };
+  if (!await saveGuard(saveOrders())) return;
   closeModal("modal-edit-orders");
   showToast(`Đã lưu ${data.length} đơn hàng!`);
 });

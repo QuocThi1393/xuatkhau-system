@@ -1207,3 +1207,16 @@ html[data-theme="dark"] .u095-tip small.dn{color:#A3321F}
 .uc-ln small { color:var(--muted); font-size:12px; } .uc-ln b { text-align:right; font-weight:600; }
 .uc-ln.t { grid-template-columns:minmax(0,1fr) auto; border-top:1px solid var(--line); margin-top:4px; padding-top:7px; font-weight:600; }
 html.ui4 .form-select.uc-need { border-color:var(--warn); background:var(--warnbg); }
+
+/* Xếp theo HS code (cửa sổ Chỉnh sửa đơn hàng): màu nhóm giống Draft CO */
+html.ui4 .u4-hsmsg { display:flex; gap:6px; font-size:12.5px; color:var(--ink); background:var(--soft); border:1px solid var(--line); border-radius:8px; padding:7px 10px; margin-top:8px; }
+html.ui4 .u4-hsmsg[hidden] { display:none; }
+html.ui4 .u4-hsmsg i { color:var(--pri); font-size:16px; }
+html.ui4 .handsontable td[class*="hs-g"] { color:#17221B; }
+html.ui4 .handsontable td.hs-g0 { background:#FFF9C4 !important; }
+html.ui4 .handsontable td.hs-g1 { background:#BBDEFB !important; }
+html.ui4 .handsontable td.hs-g2 { background:#C8E6C9 !important; }
+html.ui4 .handsontable td.hs-g3 { background:#FFE0B2 !important; }
+html.ui4 .handsontable td.hs-g4 { background:#F8BBD0 !important; }
+html.ui4 .handsontable td.hs-g5 { background:#ECEFF1 !important; }
+html.ui4 .handsontable td.hs-g6 { background:#E1BEE7 !important; }

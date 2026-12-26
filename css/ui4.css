@@ -1,5 +1,5 @@
 /* ====== 4.0 — NỀN CHUNG (đợt 1): màu Rêu, chữ Be Vietnam Pro, khung trang ======
-   Chỉ nạp ở các trang bản máy tính (<html class="ui4">). mobile.html không nạp file này.
+   Nạp ở mọi trang có <html class="ui4">. Từ 4.2 mobile.html cũng nạp (thêm css/mobile4.css).
    Đổi các biến màu cũ sang bảng Rêu để mọi chỗ đang dùng var(--...) đổi theo,
    và thêm biến mới (--canvas, --surface, --pri...) cho khung trang. */
 

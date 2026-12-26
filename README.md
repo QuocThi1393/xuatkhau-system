@@ -20,7 +20,7 @@ Web quản lý lô hàng xuất khẩu của bộ phận XNK: lịch xuất hàn
 | Định mức | `dinhmuc.html` | Tạo định mức / mã khai báo hải quan |
 | Thanh toán | `thanhtoan.html` | Thanh toán chi phí, Thanh lý + Nâng hạ, Phí CO |
 | Tài khoản | `users.html` | Admin tạo tài khoản và gán vai trò |
-| Bản điện thoại | `mobile.html` + `js/mobile.js` | Trang chủ tự chuyển sang khi màn hình nhỏ |
+| Bản điện thoại | `mobile.html` + `js/mobile.js` + `css/mobile4.css` | Trang chủ tự chuyển sang khi màn hình nhỏ |
 | Backup dự phòng | `backup.html` | Tải backup khi trang chủ bị lỗi (mở trực tiếp `.../backup.html`) |
 
 File dùng chung: `js/topbar.js` (thanh trên + menu trái), `js/utils.js` (hàm chung, các bước checklist), `js/auth.js` (đăng nhập + phân quyền), `js/firebase-config.js`, `css/style.css`. Ảnh: icon `*.png`, `sidebar-map.jpg`, `debit-stamp.png` (ảnh gốc con dấu). `manifest.json` cho phép cài web như ứng dụng (PWA).

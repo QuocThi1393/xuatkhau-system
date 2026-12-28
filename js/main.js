@@ -4,7 +4,7 @@ import { initTopbar, updateWheelEvents, updateSidebarStats, updateFabWarnings } 
 import { showToast, formatDate, fullPort, getProgress, getStatus, progColor, CHECKLIST_STEPS, openModal, closeModal, pdfFileName, siCustomerName, normName, findCustomerByName, saveGuard, loadLcCustomers, uiConfirm, uiAlert, uiPrompt, uiDialog } from "./utils.js";
 import { coGroupByHsCode } from "./exports.js";
 import { remapDecl } from "./hssort.js";
-import { UNIT_WORD, modeText, forwarderOf, estimate, dmyOf } from "./tariff.js";
+import { UNIT_WORD, usdText, modeText, forwarderOf, estimate, dmyOf } from "./tariff.js";
 import {
   collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy, setDoc, writeBatch, getDocs, getDoc
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
@@ -1237,7 +1237,7 @@ function drawShipEstimate(s, e) {
       ${other.map(w => row(false, "Dữ liệu", w)).join("")}
     </div>` + (e.whys || !picked
     ? `<p style="margin:6px 0 10px"><span class="uc-mis"><i class="ti ti-alert-triangle"></i>Chưa tính được</span></p>`
-    : `<div class="uc-ls">${e.lines.map(l => `<div class="uc-ln"><span>${lhEsc(l.name)}${keys.length>1 && l.by==="cont" ? " " + l.k : ""}</span><small>${l.n} ${UNIT_WORD[l.by]} × ${l.cur==="USD" ? (+l.net.toFixed(2)) + " USD" : nf(l.net)}</small><b>${nf(l.amount)}</b></div>`).join("")}
+    : `<div class="uc-ls">${e.lines.map(l => `<div class="uc-ln"><span>${lhEsc(l.name)}${keys.length>1 && l.by==="cont" ? " " + l.k : ""}</span><small>${l.n} ${UNIT_WORD[l.by]} × ${l.cur==="USD" ? usdText(l.net) + " USD" : nf(l.net)}</small><b>${nf(l.amount)}</b></div>`).join("")}
         <div class="uc-ln t"><span>Tổng đã có VAT ${e.vat}%</span><b>${nf(e.total)} đ</b></div></div>`);
 }
 

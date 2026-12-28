@@ -180,7 +180,7 @@ import { isAdmin, isLoggedIn, canPay, onAuthChange, logout, nickname, currentUse
 import { initTopbar } from "./js/topbar.js";
 import { attachMask, parseDateVN } from "./js/datefield.js";
 import { showToast, openModal, closeModal, pdfFileName, uiConfirm, uiAlert, enableModalKeys, fullPort } from "./js/utils.js";
-import { UNIT_WORD, modeText, estimate, monthOf, usdAt, DEFAULT_VAT, pickAt, dmyOf as dmyIso } from "./js/tariff.js";
+import { UNIT_WORD, usdText, modeText, estimate, monthOf, usdAt, DEFAULT_VAT, pickAt, dmyOf as dmyIso } from "./js/tariff.js";
 enableModalKeys();
 import { collection, getDocs, doc, getDoc, setDoc, updateDoc, writeBatch, runTransaction }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
@@ -837,7 +837,7 @@ function renderEstimate() {
     const inv = payDocs().filter(d => d.tab === "1" && d.id.startsWith(s.id + "__p") && d.status !== "nopay" && MONEY(d.amount) !== "").sort((a,b) => a.id < b.id ? -1 : 1);
     const many = Object.keys(e.mode.q).length > 1;
     return `<tr class="dt"><td colspan="9"><div class="uc-2"><div><h4>Ước tính theo biểu phí ${escH(e.fwd.name)}, ${modeText(e.mode.q)}, bảng giá từ ${dmyIso(e.from)}, VAT ${e.vat}%</h4>
-      ${e.lines.map(l => `<div class="uc-ln"><span>${escH(l.name)}${many && l.by === "cont" ? " " + l.k : ""}</span><small>${l.n} ${UNIT_WORD[l.by]} × ${l.cur === "USD" ? (+l.net.toFixed(2)) + " USD" : money(l.net)}</small><b>${money(l.amount)}</b></div>`).join("")}</div>
+      ${e.lines.map(l => `<div class="uc-ln"><span>${escH(l.name)}${many && l.by === "cont" ? " " + l.k : ""}</span><small>${l.n} ${UNIT_WORD[l.by]} × ${l.cur === "USD" ? usdText(l.net) + " USD" : money(l.net)}</small><b>${money(l.amount)}</b></div>`).join("")}</div>
       <div><h4>Hóa đơn đã nhập</h4>${inv.map(d => `<div class="uc-ln"><span>${escH(d.company) || "(chưa ghi công ty)"}</span><small>${d.invNo ? "HĐ " + escH(d.invNo) : ""}</small><b>${money(MONEY(d.amount))}</b></div>`).join("") || nn("Chưa có hóa đơn")}</div></div></td></tr>`;
   };
   const by = {};

@@ -153,7 +153,7 @@ import { isAdmin, isLoggedIn, logout, onAuthChange } from "./js/auth.js";
 import { initTopbar } from "./js/topbar.js";
 initTopbar("forwarders");
 import { showToast, openModal, closeModal, normName, uiConfirm, uiAlert, enableModalKeys } from "./js/utils.js";
-import { TARIFF_MODES, TARIFF_UNITS, UNITS_OF, fclRows, bothPrices, vatAt, pickAt, dmyOf, estimate, forwarderOf } from "./js/tariff.js";
+import { usdText, TARIFF_MODES, TARIFF_UNITS, UNITS_OF, fclRows, bothPrices, vatAt, pickAt, dmyOf, estimate, forwarderOf } from "./js/tariff.js";
 enableModalKeys();
 import {
   collection, addDoc, onSnapshot, getDoc, doc, updateDoc, deleteDoc, writeBatch, serverTimestamp, query, orderBy
@@ -296,7 +296,7 @@ function mailChips(v) {
    TF = bản đang sửa của forwarder đang mở. Khối này là 1 node riêng: khi dữ liệu nơi khác đổi, renderDetail
    vẽ lại phần còn lại rồi đặt node này về chỗ cũ, nên không mất chữ đang gõ. */
 let payCfg = {}, shipLoaded = false;
-const TF = { fid: null, list: [], from: "", mode: "LCL", dirty: false, adding: false, tryN: "1", src: "" };
+const TF = { fid: null, list: [], from: "", mode: "LCL", dirty: false, adding: false, tryN: "1", tryKg: "100", src: "" };
 const tfNode = document.createElement("div");
 tfNode.className = "kh-sec";
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
@@ -304,16 +304,16 @@ const emptyRows = () => Object.fromEntries(TARIFF_MODES.map(m => [m, []]));
 const tfVer = () => TF.list.find(v => v.from === TF.from) || null;
 const tfFees = () => tfVer()?.rows[TF.mode] || [];
 const tfVat = () => vatAt(payCfg, todayISO());
-const tfMoney = (n, cur) => cur === "USD" ? (+n.toFixed(2)).toLocaleString("en-US") : Math.round(n).toLocaleString("en-US");
+const tfMoney = (n, cur) => cur === "USD" ? usdText(n) : Math.round(n).toLocaleString("en-US");
 function tfParse(t, cur) {
   t = String(t).trim();
   if (cur !== "USD") return parseInt(t.replace(/\D/g, ""), 10) || 0;          // 1.000.000 hay 1,000,000 đều nhận
-  if (/^\d+,\d{1,2}$/.test(t)) t = t.replace(",", ".");                      // 10,5 → 10.5
+  if (/^(\d+,\d{1,2}|0,\d+)$/.test(t)) t = t.replace(",", ".");                      // 10,5 → 10.5; 0,025 → 0.025
   return parseFloat(t.replace(/,/g, "")) || 0;
 }
 const tfRows = rows => Object.fromEntries(TARIFF_MODES.map(m => [m, m === "FCL" ? fclRows(rows) : ((rows || {})[m] || []).map(x => ({ ...x }))]));
-// Gõ quên đổi loại tiền: giá VND mà dưới 1.000 đ gần như chắc là USD
-const tfOdd = x => x.cur !== "USD" && [x.price, x.by === "cont" ? x.p40 : 0].some(p => p > 0 && p < 1000);
+// Gõ quên đổi loại tiền: giá VND mà dưới 1.000 đ (theo kg: dưới 10 đ) gần như chắc là USD
+const tfOdd = x => x.cur !== "USD" && [x.price, x.by === "cont" ? x.p40 : 0].some(p => p > 0 && p < (x.by === "kg" ? 10 : 1000));
 // Nạp biểu phí của forwarder đang mở (giữ nguyên nếu đang sửa dở)
 function tfLoad(f) {
   const src = JSON.stringify(f.tariffs || []);
@@ -368,7 +368,7 @@ function tfDraw() {
       <span class="fw-hint"><span class="tf-k"></span>Giá nhập tay <span class="tf-k a"></span>Web tự tính. ${fcl ? "Giá cont 40 tự chép theo cont 20 khi còn trống. Ghi 0 nếu cỡ đó không thu." : "Nhập cột nào cũng được."}</span>
       <span class="tf-dirty" id="tf-dirty" ${TF.dirty ? "" : "hidden"}>Chưa lưu</span>
       <button type="button" class="btn btn-primary" data-act="save"><i class="ti ti-device-floppy"></i> Lưu biểu phí</button></div>` : ""}
-    ${fees.length ? `<div class="tf-try"><b>Thử tính</b><label>${fcl ? "" : "Lô "}<input class="form-input" id="tf-try" inputmode="decimal" value="${esc(TF.tryN)}"> <span id="tf-tryu"></span></label><strong id="tf-tryv"></strong></div>` : ""}`}`;
+    ${fees.length ? `<div class="tf-try"><b>Thử tính</b><label>${fcl ? "" : "Lô "}<input class="form-input" id="tf-try" inputmode="decimal" value="${esc(TF.tryN)}"> <span id="tf-tryu"></span></label>${fees.some(x => x.by === "kg") ? `<label><input class="form-input" id="tf-trykg" inputmode="decimal" value="${esc(TF.tryKg)}" aria-label="Số kg G.W"> kg G.W</label>` : ""}<strong id="tf-tryv"></strong></div>` : ""}`}`;
   tfTry();
 }
 function tfTry() {
@@ -376,7 +376,7 @@ function tfTry() {
   const n = parseFloat(String(TF.tryN).replace(",", ".")) || 0, m = TF.mode, byCont = m === "FCL";
   tfNode.querySelector("#tf-tryu").textContent = byCont ? "cont" : m === "KNQ" ? "CBM (1 cont)" : "CBM";
   const f = { id: "x", name: allFwd.find(x => x.id === TF.fid)?.name || "", tariffs: [tfVer()] };
-  const run = c => { const e = estimate({ forwarderId: "x", container: c, containers: [{}], stuffingDate: TF.from > todayISO() ? TF.from : todayISO(), orders: [{ cbm: byCont ? 0 : n }] }, [f], payCfg);
+  const run = c => { const e = estimate({ forwarderId: "x", container: c, containers: [{}], stuffingDate: TF.from > todayISO() ? TF.from : todayISO(), orders: [{ cbm: byCont ? 0 : n, kgTotal: parseFloat(String(TF.tryKg).replace(",", ".")) || 0 }] }, [f], payCfg);
     return e.whys ? e.whys.join(". ") : `${e.total.toLocaleString("en-US")} đ`; };
   if (!byCont) { const r = run(m); out.textContent = r + (r.endsWith(" đ") ? " (đã có VAT)" : ""); return; }
   const c = Math.max(1, Math.round(n)), a = run(`${c}x20F`), b = run(`${c}x40F`);
@@ -391,6 +391,7 @@ async function tfLeave() {
 }
 tfNode.addEventListener("input", e => {
   const t = e.target;
+  if (t.id === "tf-trykg") { TF.tryKg = t.value; tfTry(); return; }
   if (t.id === "tf-try") { TF.tryN = t.value; tfTry(); return; }
   const x = tfFees()[t.dataset.i]; if (!x) return;
   if (t.dataset.k === "name") x.name = t.value;
@@ -457,7 +458,7 @@ async function tfSave() {
   showToast("Đã lưu biểu phí!");
 }
 /* ===== 4.1.1: NẠP BIỂU PHÍ TỪ EXCEL =====
-   Mỗi dòng 1 phí: Forwarder | Bảng (AIR, FCL, LCL, KNQ) | Tên phí | Tính (lô, CBM, cont) | Tiền | Giá (FCL: cont 20) | Giá cont 40 | VAT (chưa, đã gồm) */
+   Mỗi dòng 1 phí: Forwarder | Bảng (AIR, FCL, LCL, KNQ) | Tên phí | Tính (lô, CBM, kg, cont) | Tiền | Giá (FCL: cont 20) | Giá cont 40 | VAT (chưa, đã gồm) */
 let TI = [];   // [{ name, rows:{ FCL:[phí], ... }, fid }]
 const tiInput = document.createElement("input");
 tiInput.type = "file"; tiInput.accept = ".xlsx"; tiInput.id = "ti-file"; tiInput.hidden = true; document.body.append(tiInput);
@@ -485,7 +486,7 @@ function tiRead(ws) {
     const t = c => String(r.getCell(c).text ?? "").trim();
     const num = c => { const v = r.getCell(c).value, x = v && typeof v === "object" ? v.result : v; return x == null || x === "" ? null : Number(x); };
     const name = t(1); if (!name && !t(3)) return;
-    const mode = t(2).toUpperCase(), u = normName(t(4)), unit = /cbm/i.test(u) ? "cbm" : /cont/i.test(u) ? "cont" : /l[ôo]/i.test(u) ? "lot" : "";
+    const mode = t(2).toUpperCase(), u = normName(t(4)), unit = /cbm/i.test(u) ? "cbm" : /kg/i.test(u) ? "kg" : /cont/i.test(u) ? "cont" : /l[ôo]/i.test(u) ? "lot" : "";
     const cur = t(5).toUpperCase(), price = num(6), p40 = num(7);
     const two = mode === "FCL" && unit === "cont", ok = v => v != null && v >= 0;
     if (!name || !t(3) || !TARIFF_MODES.includes(mode) || !UNITS_OF[mode].includes(unit) || !["USD","VND"].includes(cur) || !(two ? ok(price) && ok(p40) : price > 0)) { bad.push(n); return; }

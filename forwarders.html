@@ -153,7 +153,7 @@ import { isAdmin, isLoggedIn, logout, onAuthChange } from "./js/auth.js";
 import { initTopbar } from "./js/topbar.js";
 initTopbar("forwarders");
 import { showToast, openModal, closeModal, normName, uiConfirm, uiAlert, enableModalKeys } from "./js/utils.js";
-import { usdText, TARIFF_MODES, TARIFF_UNITS, UNITS_OF, fclRows, bothPrices, vatAt, pickAt, dmyOf, estimate, forwarderOf } from "./js/tariff.js";
+import { usdText, cwOf, TARIFF_MODES, TARIFF_UNITS, UNITS_OF, fclRows, bothPrices, vatAt, pickAt, dmyOf, estimate, forwarderOf } from "./js/tariff.js";
 enableModalKeys();
 import {
   collection, addDoc, onSnapshot, getDoc, doc, updateDoc, deleteDoc, writeBatch, serverTimestamp, query, orderBy
@@ -313,7 +313,7 @@ function tfParse(t, cur) {
 }
 const tfRows = rows => Object.fromEntries(TARIFF_MODES.map(m => [m, m === "FCL" ? fclRows(rows) : ((rows || {})[m] || []).map(x => ({ ...x }))]));
 // Gõ quên đổi loại tiền: giá VND mà dưới 1.000 đ (theo kg: dưới 10 đ) gần như chắc là USD
-const tfOdd = x => x.cur !== "USD" && [x.price, x.by === "cont" ? x.p40 : 0].some(p => p > 0 && p < (x.by === "kg" ? 10 : 1000));
+const tfOdd = x => x.cur !== "USD" && [x.price, x.by === "cont" ? x.p40 : 0].some(p => p > 0 && p < (x.by === "kg" || x.by === "cw" ? 10 : 1000));
 // Nạp biểu phí của forwarder đang mở (giữ nguyên nếu đang sửa dở)
 function tfLoad(f) {
   const src = JSON.stringify(f.tariffs || []);
@@ -368,15 +368,17 @@ function tfDraw() {
       <span class="fw-hint"><span class="tf-k"></span>Giá nhập tay <span class="tf-k a"></span>Web tự tính. ${fcl ? "Giá cont 40 tự chép theo cont 20 khi còn trống. Ghi 0 nếu cỡ đó không thu." : "Nhập cột nào cũng được."}</span>
       <span class="tf-dirty" id="tf-dirty" ${TF.dirty ? "" : "hidden"}>Chưa lưu</span>
       <button type="button" class="btn btn-primary" data-act="save"><i class="ti ti-device-floppy"></i> Lưu biểu phí</button></div>` : ""}
-    ${fees.length ? `<div class="tf-try"><b>Thử tính</b><label>${fcl ? "" : "Lô "}<input class="form-input" id="tf-try" inputmode="decimal" value="${esc(TF.tryN)}"> <span id="tf-tryu"></span></label>${fees.some(x => x.by === "kg") ? `<label><input class="form-input" id="tf-trykg" inputmode="decimal" value="${esc(TF.tryKg)}" aria-label="Số kg G.W"> kg G.W</label>` : ""}<strong id="tf-tryv"></strong></div>` : ""}`}`;
+    ${fees.length ? `<div class="tf-try"><b>Thử tính</b><label>${fcl ? "" : "Lô "}<input class="form-input" id="tf-try" inputmode="decimal" value="${esc(TF.tryN)}"> <span id="tf-tryu"></span></label>${fees.some(x => x.by === "kg" || x.by === "cw") ? `<label><input class="form-input" id="tf-trykg" inputmode="decimal" value="${esc(TF.tryKg)}" aria-label="Số kg G.W"> kg G.W</label><span id="tf-trycw" class="kh-none"></span>` : ""}<strong id="tf-tryv"></strong></div>` : ""}`}`;
   tfTry();
 }
 function tfTry() {
   const out = document.getElementById("tf-tryv") || tfNode.querySelector("#tf-tryv"); if (!out) return;
   const n = parseFloat(String(TF.tryN).replace(",", ".")) || 0, m = TF.mode, byCont = m === "FCL";
   tfNode.querySelector("#tf-tryu").textContent = byCont ? "cont" : m === "KNQ" ? "CBM (1 cont)" : "CBM";
+  const kg = parseFloat(String(TF.tryKg).replace(",", ".")) || 0, cw = tfNode.querySelector("#tf-trycw");
+  if (cw) cw.textContent = tfFees().some(x => x.by === "cw") && kg && n ? `= ${cwOf(kg, n).toLocaleString("en-US")} kg C.W` : "";
   const f = { id: "x", name: allFwd.find(x => x.id === TF.fid)?.name || "", tariffs: [tfVer()] };
-  const run = c => { const e = estimate({ forwarderId: "x", container: c, containers: [{}], stuffingDate: TF.from > todayISO() ? TF.from : todayISO(), orders: [{ cbm: byCont ? 0 : n, kgTotal: parseFloat(String(TF.tryKg).replace(",", ".")) || 0 }] }, [f], payCfg);
+  const run = c => { const e = estimate({ forwarderId: "x", container: c, containers: [{}], stuffingDate: TF.from > todayISO() ? TF.from : todayISO(), orders: [{ cbm: byCont ? 0 : n, kgTotal: kg }] }, [f], payCfg);
     return e.whys ? e.whys.join(". ") : `${e.total.toLocaleString("en-US")} đ`; };
   if (!byCont) { const r = run(m); out.textContent = r + (r.endsWith(" đ") ? " (đã có VAT)" : ""); return; }
   const c = Math.max(1, Math.round(n)), a = run(`${c}x20F`), b = run(`${c}x40F`);
@@ -458,7 +460,7 @@ async function tfSave() {
   showToast("Đã lưu biểu phí!");
 }
 /* ===== 4.1.1: NẠP BIỂU PHÍ TỪ EXCEL =====
-   Mỗi dòng 1 phí: Forwarder | Bảng (AIR, FCL, LCL, KNQ) | Tên phí | Tính (lô, CBM, kg, cont) | Tiền | Giá (FCL: cont 20) | Giá cont 40 | VAT (chưa, đã gồm) */
+   Mỗi dòng 1 phí: Forwarder | Bảng (AIR, FCL, LCL, KNQ) | Tên phí | Tính (lô, CBM, kg, C.W, cont) | Tiền | Giá (FCL: cont 20) | Giá cont 40 | VAT (chưa, đã gồm) */
 let TI = [];   // [{ name, rows:{ FCL:[phí], ... }, fid }]
 const tiInput = document.createElement("input");
 tiInput.type = "file"; tiInput.accept = ".xlsx"; tiInput.id = "ti-file"; tiInput.hidden = true; document.body.append(tiInput);
@@ -486,7 +488,7 @@ function tiRead(ws) {
     const t = c => String(r.getCell(c).text ?? "").trim();
     const num = c => { const v = r.getCell(c).value, x = v && typeof v === "object" ? v.result : v; return x == null || x === "" ? null : Number(x); };
     const name = t(1); if (!name && !t(3)) return;
-    const mode = t(2).toUpperCase(), u = normName(t(4)), unit = /cbm/i.test(u) ? "cbm" : /kg/i.test(u) ? "kg" : /cont/i.test(u) ? "cont" : /l[ôo]/i.test(u) ? "lot" : "";
+    const mode = t(2).toUpperCase(), u = normName(t(4)), unit = /cbm/i.test(u) ? "cbm" : /c\.?\s?w/i.test(u) ? "cw" : /kg|g\.?w/i.test(u) ? "kg" : /cont/i.test(u) ? "cont" : /l[ôo]/i.test(u) ? "lot" : "";
     const cur = t(5).toUpperCase(), price = num(6), p40 = num(7);
     const two = mode === "FCL" && unit === "cont", ok = v => v != null && v >= 0;
     if (!name || !t(3) || !TARIFF_MODES.includes(mode) || !UNITS_OF[mode].includes(unit) || !["USD","VND"].includes(cur) || !(two ? ok(price) && ok(p40) : price > 0)) { bad.push(n); return; }

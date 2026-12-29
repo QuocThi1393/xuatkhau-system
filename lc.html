@@ -53,6 +53,7 @@
         <div class="form-group" id="fl-amendname-wrap" style="display:none"><label class="form-label">Tên bản Amend</label><input class="form-input" id="fl-amendname" placeholder="Amend 1, Amend 2..."></div>
         <div class="form-group"><label class="form-label">Ngày phát hành</label><input type="date" class="form-input" id="fl-issue"></div>
         <div class="form-group"><label class="form-label" id="fl-amount-label">Amount (USD) *</label><input type="number" step="any" class="form-input" id="fl-amount" required></div>
+        <div class="form-group" id="fl-tol-wrap"><label class="form-label">Dung sai (± %)</label><input type="number" step="any" min="0" max="100" class="form-input" id="fl-tol" placeholder="Để trống = 0"></div>
       </div>
       </div>
       <div class="u4-sec"><h3><i class="ti ti-calendar-due"></i> Hạn</h3>
@@ -136,6 +137,7 @@ import { isAdmin, isLoggedIn, logout, onAuthChange } from "./js/auth.js";
 import { initTopbar } from "./js/topbar.js";
 initTopbar("lc");
 import { showToast, openModal, closeModal, formatDate, DEFAULT_LC_CUSTOMERS, normName, uiConfirm, enableModalKeys } from "./js/utils.js";
+import { checkLc, LC_WARN_DAYS } from "./js/lccheck.js";
 enableModalKeys();
 import {
   collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, serverTimestamp, query, orderBy, setDoc, getDocs
@@ -192,13 +194,16 @@ const statusBadgeOf = (lc, st) => !st.isEnded
 function renderCustomerCards() {
   const box = document.getElementById("lc-customer-cards");
   if (!LC_CUSTOMERS.some(x => x.key === currentLcKey)) currentLcKey = LC_CUSTOMERS[0]?.key || null;
+  const checks = checkLc(allShipments, allLC, LC_CUSTOMERS);
   box.innerHTML = LC_CUSTOMERS.map(c => {
     const mine = allLC.filter(x=>x.lcKey===c.key);
     const count = mine.length;
     const active = mine.filter(x => !lcState(x).isEnded).sort((a,b)=>(b.issueDate||"").localeCompare(a.issueDate||""))[0];
     const st = active ? lcState(active) : null;
     const left = st ? daysTo(st.eff.shipDate) : null;
-    const badge = !st ? `<span class="lc-bd">Chưa có LC</span>`
+    const chk = checks.get(c.key);
+    const badge = !st ? `<span class="lc-bd${chk?.warns.length ? " rd" : ""}">Chưa có LC${chk?.warns.length ? ` · ${chk.warns.length} lô` : ""}</span>`
+      : chk?.miss ? `<span class="lc-bd rd">Thiếu ${fmtU(chk.miss)}</span>`
       : (left != null && left <= SHIP_WARN_DAYS ? `<span class="lc-bd wn">${left < 0 ? "Quá hạn giao" : `Hạn giao còn ${left} ngày`}</span>` : `<span class="lc-bd ok">Đang hoạt động</span>`);
     const canDel = isAdmin() && count === 0;
     const on = c.key === currentLcKey;
@@ -343,6 +348,19 @@ function amendTimeline(lc, admin) {
       ${admin ? `<button type="button" class="lc-lk red" onclick="deleteAmend('${lc.id}',${ai})">Xóa amend</button>` : ""}</li>`).join("")}
   </ol>`;
 }
+// 4.3: các lô chưa gán LC của khách, so với số tiền LC đang có
+function pendingBox(g) {
+  if (!g || !g.rows.length) return "";
+  const day = r => r.days == null ? "" : r.days < 0 ? `quá ${-r.days} ngày` : r.days === 0 ? "hôm nay" : `còn ${r.days} ngày`;
+  const stt = r => !r.priced && g.lc ? `<span class="lc-bd wn">Chưa có trị giá</span>`
+    : !g.lc ? (r.near ? `<span class="lc-bd rd">Chưa có LC</span>` : `<span class="lc-bd">Chưa tới ${LC_WARN_DAYS} ngày</span>`)
+    : r.miss ? `<span class="lc-bd ${r.near ? "rd" : ""}">Thiếu ${fmtU(r.miss)}</span>` : `<span class="lc-bd ok">Đủ</span>`;
+  return `<div class="lc-pd"><h3><i class="ti ti-scale"></i> Lô chưa gán LC, so với số tiền đang có (${g.rows.length})</h3>
+    <table class="lc-tb"><thead><tr><th>Lô hàng</th><th>Ngày đóng hàng</th><th class="r">Trị giá dự kiến (USD)</th>${g.lc ? `<th class="r">LC còn sau lô này</th>` : ""}<th class="r">Kết quả</th></tr></thead>
+    <tbody>${g.lc ? `<tr class="st"><td colspan="3">Dùng được: còn lại${g.tol ? ` + dung sai ${fmtU(g.tol)}` : ""}${g.held ? ` − lô đã gán, chưa tờ khai ${fmtU(g.held)}` : ""}</td><td class="r">${fmtU(g.avail)}</td><td></td></tr>` : ""}
+    ${g.rows.map(r => `<tr><td><b>${lcEsc(r.s.invoiceNo || "Chưa có INV")}</b> · ${lcEsc(r.s.port||"—")} · ${lcEsc(r.s.container||"")}</td><td>${dmy(r.s.stuffingDate)} <small>${day(r)}</small></td><td class="r">${r.priced ? fmtU(r.value) : "—"}</td>${g.lc ? `<td class="r${r.priced && r.left < 0 ? " neg" : ""}">${r.priced ? fmtU(r.left) : "—"}</td>` : ""}<td class="r">${stt(r)}</td></tr>`).join("")}</tbody></table>
+    <div class="lc-note">Lô đóng hàng trước được tính trước. Lô ra khỏi bảng khi đã gán LC hoặc đã xong bước 10.</div></div>`;
+}
 function lcBody(lc, st, admin) {
   const eL = daysTo(st.eff.expiry), sL = daysTo(st.eff.shipDate);
   const left = d => d == null ? "" : (d < 0 ? `quá ${-d} ngày` : `còn ${d} ngày`);
@@ -372,6 +390,7 @@ function renderHistory(key) {
   const admin = isAdmin();
   const cur = list.filter(x => !lcState(x).isEnded);
   const past = list.filter(x => lcState(x).isEnded);
+  const chk = checkLc(allShipments, allLC, LC_CUSTOMERS).get(key);
   const curHTML = cur.length ? cur.map(lc => {
     const st = lcState(lc);
     const amends = lc.amendments || [];
@@ -392,11 +411,13 @@ function renderHistory(key) {
             </span></span>
         </div>` : ""}
       </div>
+      ${chk?.lc?.id === lc.id && chk.miss ? `<div class="lc-warn rd"><i class="ti ti-credit-card"></i><span>LC <b>không đủ tiền</b> cho ${chk.warns.length} lô đóng hàng trong ${LC_WARN_DAYS} ngày tới, thiếu <b>${fmtU(chk.miss)} USD</b>. Cần báo khách amend hoặc mở LC mới.</span></div>` : ""}
       ${warn}
       ${lcBody(lc, st, admin)}
+      ${chk?.lc?.id === lc.id ? pendingBox(chk) : ""}
     </div>`;
   }).join("") : `<div class="lc-box"><div class="u4-empty"><i class="ti ti-credit-card"></i>${lcEsc(def.key)} chưa có LC đang hoạt động</div>
-      ${admin ? `<div style="text-align:center;margin:-8px 0 18px"><button class="btn btn-primary btn-sm" onclick="document.getElementById('btn-add-lc').click()"><i class="ti ti-plus"></i> Thêm LC mới</button></div>` : ""}</div>`;
+      ${admin ? `<div style="text-align:center;margin:-8px 0 18px"><button class="btn btn-primary btn-sm" onclick="document.getElementById('btn-add-lc').click()"><i class="ti ti-plus"></i> Thêm LC mới</button></div>` : ""}${pendingBox(chk)}</div>`;
   const pastHTML = past.length ? `<div class="lc-box lc-past"><h3>LC trước đây (${past.length})</h3>
     ${past.map(lc => { const st = lcState(lc); return `<details class="lc-pr">
       <summary><span class="n"><b>${lcEsc(lc.name)}</b><small>Phát hành ${dmy(lc.issueDate)}</small></span>
@@ -423,6 +444,7 @@ let formLcId = null;
 document.getElementById("btn-add-lc").addEventListener("click", () => {
   formMode = "add"; formLcId = null;
   document.getElementById("lc-modal-title").textContent = `Thêm LC mới — ${currentLcKey}`;
+  document.getElementById("fl-tol-wrap").style.display = "";
   document.getElementById("form-lc").reset();
   document.getElementById("fl-name").readOnly = false;
   document.getElementById("fl-amendname-wrap").style.display = "none";
@@ -436,12 +458,14 @@ window.editLC = function(id) {
   if (!lc) return;
   formMode = "edit"; formLcId = id;
   document.getElementById("lc-modal-title").textContent = "Sửa LC (bản gốc)";
+  document.getElementById("fl-tol-wrap").style.display = "";
   document.getElementById("fl-name").value = lc.name||"";
   document.getElementById("fl-name").readOnly = false;
   document.getElementById("fl-amendname-wrap").style.display = "none";
   document.getElementById("fl-amount-label").textContent = "Amount (USD) *";
   document.getElementById("fl-issue").value = lc.issueDate||"";
   document.getElementById("fl-amount").value = lc.amount||"";
+  document.getElementById("fl-tol").value = lc.tolerance||"";
   document.getElementById("fl-expiry").value = lc.expiry||"";
   document.getElementById("fl-shipdate").value = lc.shipDate||"";
   document.getElementById("fl-note").value = lc.note||"";
@@ -455,6 +479,7 @@ window.openAddAmend = function(id) {
   formMode = "amend"; formLcId = id;
   const amendCount = (lc.amendments||[]).length;
   document.getElementById("lc-modal-title").textContent = `Thêm Amend cho ${lc.name}`;
+  document.getElementById("fl-tol-wrap").style.display = "none";   // dung sai sửa ở bản gốc
   document.getElementById("form-lc").reset();
   document.getElementById("fl-name").value = lc.name||"";
   document.getElementById("fl-name").readOnly = true;  // khóa số LC
@@ -476,6 +501,7 @@ document.getElementById("form-lc").addEventListener("submit", async e => {
   const name = document.getElementById("fl-name").value.trim();
   const issueDate = document.getElementById("fl-issue").value||null;
   const amount = parseFloat(document.getElementById("fl-amount").value)||0;
+  const tolerance = parseFloat(document.getElementById("fl-tol").value)||0;
   const expiry = document.getElementById("fl-expiry").value||null;
   const shipDate = document.getElementById("fl-shipdate").value||null;
   const note = document.getElementById("fl-note").value.trim();
@@ -489,13 +515,13 @@ document.getElementById("form-lc").addEventListener("submit", async e => {
       await updateDoc(doc(db,"lc",formLcId), { amendments });
       showToast("Đã thêm bản Amend!");
     } else if (formMode === "edit") {
-      await updateDoc(doc(db,"lc",formLcId), { name, issueDate, amount, expiry, shipDate, note });
+      await updateDoc(doc(db,"lc",formLcId), { name, issueDate, amount, tolerance, expiry, shipDate, note });
       showToast("Đã cập nhật LC!");
     } else { // add
       const actives = allLC.filter(x=>x.lcKey===currentLcKey && x.status==="active");
       for (const a of actives) await updateDoc(doc(db,"lc",a.id), { status:"ended" });
       await addDoc(collection(db,"lc"), {
-        lcKey: currentLcKey, name, issueDate, amount, expiry, shipDate, note,
+        lcKey: currentLcKey, name, issueDate, amount, tolerance, expiry, shipDate, note,
         amendments: [], status:"active", createdAt: serverTimestamp()
       });
       showToast("Đã thêm LC mới! LC cũ chuyển sang Đã kết thúc.");

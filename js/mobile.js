@@ -3,7 +3,8 @@
 // chi tiết lô bấm vào số để chép, chế độ tối Rêu, hiệu ứng nhẹ (tắt được). CSS: css/mobile4.css.
 import { db } from "./firebase-config.js";
 import { isAdmin, isGuest, loginUser, logout, onAuthChange } from "./auth.js";
-import { showToast, fullPort, getProgress, CHECKLIST_STEPS, openModal, closeModal, normName, toggleTheme, currentTheme, saveGuard } from "./utils.js";
+import { showToast, fullPort, getProgress, CHECKLIST_STEPS, openModal, closeModal, normName, toggleTheme, currentTheme, saveGuard, DEFAULT_LC_CUSTOMERS } from "./utils.js";
+import { lcWarnings, lcNoPrice } from "./lccheck.js";
 import {
   collection, onSnapshot, doc, updateDoc
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
@@ -12,6 +13,7 @@ window.closeModalById = closeModal;
 
 let allShipments = [];
 let allCustomers = [];        // chỉ đọc: để báo lô chưa liên kết khách hàng (giống bản máy tính)
+let allLC = [], lcCusts = DEFAULT_LC_CUSTOMERS;   // 4.3: chỉ đọc, để báo LC không đủ tiền
 let loaded = false;           // đã nhận dữ liệu lần đầu chưa (chưa → khung chờ)
 window.__getAllShipments = () => allShipments;  // cho exports.js dùng chung
 
@@ -82,6 +84,15 @@ function subscribe() {
   });
   onSnapshot(collection(db, "customers"), snap => {
     allCustomers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (loaded) render();
+  });
+  onSnapshot(collection(db, "lc"), snap => {
+    allLC = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (loaded) render();
+  });
+  onSnapshot(doc(db, "settings", "lcCustomers"), snap => {
+    const l = snap.exists() ? snap.data().list : null;
+    lcCusts = Array.isArray(l) && l.length ? l : DEFAULT_LC_CUSTOMERS;
     if (loaded) render();
   });
 }
@@ -170,6 +181,7 @@ function cardHTML(s, today) {
     <span class="a"><span class="nm">${esc(custLabel(s))}</span>${chip ? `<span class="chip">${esc(chip)}</span>` : ""}<span class="pc">${done}/${total}</span></span>
     <span class="s">${esc(fullPort(s.port))} · ${s.invoiceNo ? esc(s.invoiceNo) : "chưa có INV"}</span>
     ${!isDone(s) && unlinked(s).length ? `<span class="nl"><i class="ti ti-link-off"></i>Chưa liên kết khách hàng</span>` : ""}
+    ${lcNoPrice(s, lcCusts) ? `<span class="nl"><i class="ti ti-credit-card"></i>Lô này có LC nhưng chưa có trị giá dự kiến lô hàng</span>` : ""}
     <span class="ms">${M.map(m => `<span class="m ${m.c}"><small>${m.l}</small><b>${dm(m.d)}</b></span>`).join("")}</span>
     <span class="bars">${CHECKLIST_STEPS.map(st => `<span class="${stepDone(s, st.id) ? "ok" : ""}"></span>`).join("")}</span>
     <span class="nx2">${when}${next ? `Tiếp: ${esc(next.label)}` : "Hoàn tất"}</span></button>`;
@@ -183,10 +195,13 @@ function alertGroups() {    // cùng điều kiện với ngăn "Cần xử lý"
   const cut = d => allShipments.filter(s => s.cyCut === d && !stepDone(s, 8));
   const cutIds = new Set([...cut(today), ...cut(tmr)].map(s => s.id));
   const late = open.filter(s => !cutIds.has(s.id) && s.etd && s.etd <= ago5).sort((a,b) => a.etd.localeCompare(b.etd));
+  const lcw = lcWarnings(allShipments, allLC, lcCusts), lcText = new Map(lcw.map(w => [w.s.id, w.text]));
   const at = s => s.cyCutTime ? `Giờ cắt ${s.cyCutTime}` : "Chưa có giờ cắt";
   return [
     { k:"today",  c:"t", ic:"alarm",    t:"Cắt máng hôm nay, chưa tờ khai",      r:cut(today), sub:at },
     { k:"tmr",    c:"m", ic:"clock",    t:"Cắt máng ngày mai, chưa tờ khai",     r:cut(tmr),   sub:at },
+    { k:"lc",     c:"t", ic:"credit-card",     t:"LC không đủ tiền cho lô sắp xuất", r:lcw.filter(w => w.kind === "lc").map(w => w.s),   sub:s => lcText.get(s.id) },
+    { k:"nolc",   c:"t", ic:"credit-card-off", t:"Lô sắp xuất, khách chưa có LC",    r:lcw.filter(w => w.kind === "nolc").map(w => w.s), sub:s => lcText.get(s.id) },
     { k:"nolink", c:"m", ic:"link-off", t:"Chưa liên kết khách hàng",            r:open.filter(s => unlinked(s).length), sub:() => "Tên không khớp trang Khách hàng" },
     { k:"late",   c:"",  ic:"ship",     t:"Tàu chạy quá 5 ngày, chưa hoàn tất",  r:late, sub:s => `Tàu chạy ${-daysTo(s.etd, today)} ngày trước` },
   ].filter(g => g.r.length);
@@ -280,7 +295,7 @@ const SHEETS = {
     return ["Tài khoản", `<div class="gr">${isAdmin() ? `<button type="button" data-act="desktop"><i class="ti ti-device-desktop"></i><span>Bản máy tính</span></button>` : ""}<button type="button" data-act="logout"><i class="ti ti-logout"></i><span>Đăng xuất</span></button>
       <div class="trw">Chế độ tối ${THEME_SWITCH}</div>
       <div class="trw">Hiệu ứng <button type="button" class="sw" data-fx role="switch" aria-checked="${FX}" aria-label="Hiệu ứng"></button></div>
-      ${calm ? `<p class="calm">Máy đang bật "giảm chuyển động" nên hiệu ứng tắt sẵn. Vẫn gạt bật được.</p>` : ""}</div><p class="ver">Phiên bản 4.2</p>`];
+      ${calm ? `<p class="calm">Máy đang bật "giảm chuyển động" nên hiệu ứng tắt sẵn. Vẫn gạt bật được.</p>` : ""}</div><p class="ver">Phiên bản 4.3</p>`];
   },
   edit() {
     return ["Sửa nhanh", gridBtns([["ship","Tàu và ngày","vessel"],["box","Cont / Seal","cont"],["tag","Shipping mark","mark"],["checklist","Tick tiến trình","check"]])];

@@ -10,7 +10,7 @@ import { isAdmin, isGuest, isLoggedIn, nickname, role, ROLE_LABELS, onAuthChange
 import { toggleTheme, currentTheme } from "./utils.js";
 import { initDateFields } from "./datefield.js";
 
-const APP_VERSION = "4.2.2";
+const APP_VERSION = "4.3";
 const COPYRIGHT = `© 2026 Nguyen Quoc Thi. All rights reserved. (Version ${APP_VERSION})`;
 
 const GREETINGS = [
@@ -522,6 +522,8 @@ export function updateFabWarnings(warns, onClick) {
   const GROUPS = [
     { when:"today",    ic:"alert-triangle", cls:"u4-t-today", head:"Cắt máng hôm nay · chưa tờ khai", tag:"Hôm nay" },
     { when:"tomorrow", ic:"clock",          cls:"u4-t-tmr",   head:"Cắt máng ngày mai · chưa tờ khai", tag:"Ngày mai" },
+    { when:"lc",       ic:"credit-card",    cls:"u4-t-today", head:"LC không đủ tiền cho lô sắp xuất",  tag:"Thiếu tiền" },
+    { when:"nolc",     ic:"credit-card-off", cls:"u4-t-today", head:"Lô sắp xuất, khách chưa có LC",     tag:"Chưa có LC" },
     { when:"nolink",   ic:"link-off",       cls:"u4-t-tmr",   head:"Lô chưa liên kết khách hàng",       tag:"Cần sửa" },
     { when:"late",     ic:"package-off",    cls:"u4-t-late",  head:"Tàu đã chạy, lô chưa hoàn tất",     tag:"Chưa xong" },
   ];

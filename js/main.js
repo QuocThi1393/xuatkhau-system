@@ -1,7 +1,8 @@
 import { db } from "./firebase-config.js";
 import { isAdmin, isGuest, isLoggedIn, loginUser, logout, onAuthChange, perms, canEditAnyCol, nickname, resetPassword } from "./auth.js";
 import { initTopbar, updateWheelEvents, updateSidebarStats, updateFabWarnings } from "./topbar.js";
-import { showToast, formatDate, fullPort, getProgress, getStatus, progColor, CHECKLIST_STEPS, openModal, closeModal, pdfFileName, siCustomerName, normName, findCustomerByName, saveGuard, loadLcCustomers, uiConfirm, uiAlert, uiPrompt, uiDialog } from "./utils.js";
+import { showToast, formatDate, fullPort, getProgress, getStatus, progColor, CHECKLIST_STEPS, openModal, closeModal, pdfFileName, siCustomerName, normName, findCustomerByName, saveGuard, loadLcCustomers, uiConfirm, uiAlert, uiPrompt, uiDialog, DEFAULT_LC_CUSTOMERS } from "./utils.js";
+import { lcWarnings, lcNoPrice } from "./lccheck.js";
 import { coGroupByHsCode } from "./exports.js";
 import { remapDecl } from "./hssort.js";
 import { UNIT_WORD, usdText, modeText, forwarderOf, estimate, dmyOf } from "./tariff.js";
@@ -557,6 +558,8 @@ let lhKpiStep = null;        // bấm ô tiến độ tháng → chỉ hiện l�
 let lhShowDone = false;      // nhóm Hoàn tất đang mở (khi lọc "Chưa xong")
 let allCustomers = [];       // danh sách khách (để báo lô chưa liên kết khách hàng)
 let _unsubCustomers = null;
+let allLC = [], lcCusts = DEFAULT_LC_CUSTOMERS;   // 4.3: chỉ đọc, để báo LC không đủ tiền
+let _unsubLC = [];
 const lhEsc = t => String(t ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 const lhStepDone = (s, id) => { const v = (s.checklist||{})[id]; return v === "done" || v === "skip"; };
 const lhIsDone = s => getProgress(s.checklist).pct === 100;
@@ -835,6 +838,7 @@ function buildCard(s, admin, today, isOpen) {
       <div class="who">
         <div class="c"><span class="nm" title="${lhEsc(customers.join(" / "))}">${lhEsc(customers.join(" / ") || "—")}</span>${chip?`<span class="chip" title="${lhEsc(chip)}">${lhEsc(chip)}</span>`:""}</div>
         ${unl.length ? `<div class="nl" title="Lô hàng này chưa có liên kết khách hàng"><i class="ti ti-link-off" aria-hidden="true"></i>Chưa liên kết khách hàng</div>` : ""}
+        ${lcNoPrice(s, lcCusts) ? `<div class="nl lcn"><i class="ti ti-credit-card" aria-hidden="true"></i>Lô này có LC nhưng chưa có trị giá dự kiến lô hàng</div>` : ""}
         <div class="p">${sub}</div>
         ${lhIds(s, today)}
       </div>
@@ -3277,7 +3281,13 @@ function syncTopbarWidgets() {
       when: "nolink",
     });
   });
-  const _rank = { today: 0, tomorrow: 1, nolink: 2, late: 3 };
+  // 4.3: LC không đủ tiền / khách chưa có LC (lô còn từ 15 ngày trở xuống tới Ngày đóng hàng)
+  lcWarnings(allShipments, allLC, lcCusts).forEach(w => warns.push({
+    id: w.s.id, when: w.kind,
+    title: `${tbCustLabel(w.s)} — ${fullPort(w.s.port)}`,
+    sub: w.text,
+  }));
+  const _rank = { today: 0, tomorrow: 1, lc: 2, nolc: 3, nolink: 4, late: 5 };
   warns.sort((a,b) => _rank[a.when] - _rank[b.when]);
   updateFabWarnings(warns, (shipId) => {
     const s = allShipments.find(x => x.id === shipId);
@@ -3309,10 +3319,19 @@ function startData() {
       syncTopbarWidgets();
     }, err => { console.warn("Firestore customers:", err.message); });
   }
+  if (!_unsubLC.length) {
+    const redraw = () => { renderList(); syncTopbarWidgets(); };
+    _unsubLC = [
+      onSnapshot(collection(db,"lc"), snap => { allLC = snap.docs.map(d => ({ id: d.id, ...d.data() })); redraw(); }, err => { console.warn("Firestore lc:", err.message); }),
+      onSnapshot(doc(db,"settings","lcCustomers"), snap => { const l = snap.exists() ? snap.data().list : null; lcCusts = Array.isArray(l) && l.length ? l : DEFAULT_LC_CUSTOMERS; redraw(); }, err => { console.warn("Firestore lcCustomers:", err.message); }),
+    ];
+  }
 }
 function stopData() {
   if (_unsubShipments) { _unsubShipments(); _unsubShipments = null; }
   if (_unsubCustomers) { _unsubCustomers(); _unsubCustomers = null; }
+  _unsubLC.forEach(f => f()); _unsubLC = [];
+  allLC = [];
   allCustomers = [];
   allShipments = [];
 }
